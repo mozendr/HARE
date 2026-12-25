@@ -1,0 +1,51 @@
+{
+  "model_type": "modern_colbert",
+  "checkpoint": null,
+  "longembed32k": {
+    "modern_colbert128_32k": {
+      "per_split": {
+        "Needle": {
+          "test_256": 94.0,
+          "test_512": 98.0,
+          "test_1024": 98.0,
+          "test_2048": 96.0,
+          "test_4096": 96.0,
+          "test_8192": 98.0,
+          "test_16384": 96.0,
+          "test_32768": 94.0
+        },
+        "Passkey": {
+          "test_256": 100.0,
+          "test_512": 100.0,
+          "test_1024": 100.0,
+          "test_2048": 100.0,
+          "test_4096": 100.0,
+          "test_8192": 100.0,
+          "test_16384": 100.0,
+          "test_32768": 100.0
+        },
+        "NarrativeQA": {
+          "test": 75.85
+        },
+        "QMSum": {
+          "test": 88.06
+        },
+        "WikimQA": {
+          "test": 99.88
+        },
+        "SummScreenFD": {
+          "validation": 97.59
+        }
+      },
+      "Needle": 96.25,
+      "Passkey": 100.0,
+      "NarrativeQA": 75.85,
+      "QMSum": 88.06,
+      "WikimQA": 99.88,
+      "SummScreenFD": 97.59,
+      "Natural4_AVG": 90.34,
+      "InfoLoc2_AVG": 98.12,
+      "All6_AVG": 92.94
+    }
+  }
+}

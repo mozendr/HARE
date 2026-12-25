@@ -1,0 +1,1397 @@
+{
+  "wy_parity_audit": {
+    "config": {
+      "B": 2,
+      "T": 130,
+      "H": 4,
+      "D": 32,
+      "chunk_size": 64,
+      "has_padding": true,
+      "beta_eff_range": [
+        0.2,
+        1.9
+      ],
+      "dtype": "fp32"
+    },
+    "fwd_o_hist_max_abs": 1.49e-07,
+    "fwd_S_out_max_abs": 1.729e-06,
+    "grad_q_max_abs": 1.192e-06,
+    "grad_k_max_abs": 1.717e-05,
+    "grad_v_max_abs": 4.53e-06,
+    "grad_g_max_abs": 7.629e-06,
+    "grad_beta_max_abs": 1.24e-05,
+    "grad_S_in_max_abs": 4.768e-07
+  },
+  "full_2k_tie_avg": {
+    "n_episodes": 120,
+    "pool_size": 300,
+    "metrics": {
+      "hare_v2": {
+        "indep_joint": 65.0,
+        "cf_both_flip": 45.83,
+        "cf_strict_all4": 38.33,
+        "same_entity_val_swap_flip": 86.67,
+        "twin240_tie_avg_ndcg10": 93.88
+      },
+      "sup_matched_indep": {
+        "indep_joint": 50.83,
+        "cf_both_flip": 20.83,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 86.67,
+        "twin240_tie_avg_ndcg10": 88.89
+      },
+      "sup_orig_cache": {
+        "indep_joint": 14.17,
+        "cf_both_flip": 0.0,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 0.0,
+        "twin240_tie_avg_ndcg10": 86.57
+      },
+      "rec_cache_0.85": {
+        "indep_joint": 31.67,
+        "cf_both_flip": 4.17,
+        "cf_strict_all4": 1.67,
+        "same_entity_val_swap_flip": 44.17,
+        "twin240_tie_avg_ndcg10": 84.78
+      },
+      "sim_cache_soft": {
+        "indep_joint": 17.5,
+        "cf_both_flip": 3.33,
+        "cf_strict_all4": 0.83,
+        "same_entity_val_swap_flip": 3.33,
+        "twin240_tie_avg_ndcg10": 89.13
+      },
+      "run_mean": {
+        "indep_joint": 26.67,
+        "cf_both_flip": 1.67,
+        "cf_strict_all4": 0.83,
+        "same_entity_val_swap_flip": 10.83,
+        "twin240_tie_avg_ndcg10": 88.42
+      },
+      "reset": {
+        "indep_joint": 15.83,
+        "cf_both_flip": 0.0,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 0.0,
+        "twin240_tie_avg_ndcg10": 72.07
+      }
+    },
+    "paired_indep_joint_vs": {
+      "sup_matched_indep": {
+        "mean_a": 65.0,
+        "mean_b": 50.83,
+        "mean_diff": 14.17,
+        "ci95": [
+          5.0,
+          23.33
+        ],
+        "p_perm_2sided": 0.0058,
+        "p_mcnemar_exact": 0.00598812,
+        "discordant": {
+          "both": 52,
+          "a_only": 26,
+          "b_only": 9,
+          "neither": 33
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 65.0,
+        "mean_b": 14.17,
+        "mean_diff": 50.83,
+        "ci95": [
+          40.83,
+          60.83
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 12,
+          "a_only": 66,
+          "b_only": 5,
+          "neither": 37
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 65.0,
+        "mean_b": 31.67,
+        "mean_diff": 33.33,
+        "ci95": [
+          20.83,
+          45.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 1.11e-06,
+        "discordant": {
+          "both": 24,
+          "a_only": 54,
+          "b_only": 14,
+          "neither": 28
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 65.0,
+        "mean_b": 17.5,
+        "mean_diff": 47.5,
+        "ci95": [
+          37.5,
+          57.5
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 16,
+          "a_only": 62,
+          "b_only": 5,
+          "neither": 37
+        }
+      },
+      "run_mean": {
+        "mean_a": 65.0,
+        "mean_b": 26.67,
+        "mean_diff": 38.33,
+        "ci95": [
+          26.67,
+          50.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 2e-08,
+        "discordant": {
+          "both": 20,
+          "a_only": 58,
+          "b_only": 12,
+          "neither": 30
+        }
+      },
+      "reset": {
+        "mean_a": 65.0,
+        "mean_b": 15.83,
+        "mean_diff": 49.17,
+        "ci95": [
+          39.17,
+          59.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 14,
+          "a_only": 64,
+          "b_only": 5,
+          "neither": 37
+        }
+      }
+    },
+    "paired_cf_both_flip_vs": {
+      "sup_matched_indep": {
+        "mean_a": 45.83,
+        "mean_b": 20.83,
+        "mean_diff": 25.0,
+        "ci95": [
+          15.0,
+          35.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 9.25e-06,
+        "discordant": {
+          "both": 17,
+          "a_only": 38,
+          "b_only": 8,
+          "neither": 57
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 45.83,
+        "mean_b": 0.0,
+        "mean_diff": 45.83,
+        "ci95": [
+          36.67,
+          55.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 55,
+          "b_only": 0,
+          "neither": 65
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 45.83,
+        "mean_b": 4.17,
+        "mean_diff": 41.67,
+        "ci95": [
+          31.67,
+          50.83
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 3,
+          "a_only": 52,
+          "b_only": 2,
+          "neither": 63
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 45.83,
+        "mean_b": 3.33,
+        "mean_diff": 42.5,
+        "ci95": [
+          32.5,
+          51.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 1,
+          "a_only": 54,
+          "b_only": 3,
+          "neither": 62
+        }
+      },
+      "run_mean": {
+        "mean_a": 45.83,
+        "mean_b": 1.67,
+        "mean_diff": 44.17,
+        "ci95": [
+          35.0,
+          53.33
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 1,
+          "a_only": 54,
+          "b_only": 1,
+          "neither": 64
+        }
+      },
+      "reset": {
+        "mean_a": 45.83,
+        "mean_b": 0.0,
+        "mean_diff": 45.83,
+        "ci95": [
+          36.67,
+          55.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 55,
+          "b_only": 0,
+          "neither": 65
+        }
+      }
+    },
+    "paired_same_entity_swap_vs": {
+      "sup_matched_indep": {
+        "mean_a": 86.67,
+        "mean_b": 86.67,
+        "mean_diff": 0.0,
+        "ci95": [
+          -7.5,
+          7.5
+        ],
+        "p_perm_2sided": 1.0,
+        "p_mcnemar_exact": 1.0,
+        "discordant": {
+          "both": 94,
+          "a_only": 10,
+          "b_only": 10,
+          "neither": 6
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 86.67,
+        "mean_b": 0.0,
+        "mean_diff": 86.67,
+        "ci95": [
+          80.0,
+          92.5
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 104,
+          "b_only": 0,
+          "neither": 16
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 86.67,
+        "mean_b": 44.17,
+        "mean_diff": 42.5,
+        "ci95": [
+          30.83,
+          53.33
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 45,
+          "a_only": 59,
+          "b_only": 8,
+          "neither": 8
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 86.67,
+        "mean_b": 3.33,
+        "mean_diff": 83.33,
+        "ci95": [
+          75.83,
+          90.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 3,
+          "a_only": 101,
+          "b_only": 1,
+          "neither": 15
+        }
+      },
+      "run_mean": {
+        "mean_a": 86.67,
+        "mean_b": 10.83,
+        "mean_diff": 75.83,
+        "ci95": [
+          68.33,
+          83.33
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 13,
+          "a_only": 91,
+          "b_only": 0,
+          "neither": 16
+        }
+      },
+      "reset": {
+        "mean_a": 86.67,
+        "mean_b": 0.0,
+        "mean_diff": 86.67,
+        "ci95": [
+          80.0,
+          92.5
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 104,
+          "b_only": 0,
+          "neither": 16
+        }
+      }
+    },
+    "paired_twin240_vs": {
+      "sup_matched_indep": {
+        "mean_a": 93.88,
+        "mean_b": 88.89,
+        "mean_diff": 4.99,
+        "ci95": [
+          1.48,
+          8.61
+        ],
+        "p_perm_2sided": 0.0062
+      },
+      "sup_orig_cache": {
+        "mean_a": 93.88,
+        "mean_b": 86.57,
+        "mean_diff": 7.31,
+        "ci95": [
+          3.76,
+          11.17
+        ],
+        "p_perm_2sided": 0.0002
+      },
+      "rec_cache_0.85": {
+        "mean_a": 93.88,
+        "mean_b": 84.78,
+        "mean_diff": 9.1,
+        "ci95": [
+          4.86,
+          13.46
+        ],
+        "p_perm_2sided": 0.0002
+      },
+      "sim_cache_soft": {
+        "mean_a": 93.88,
+        "mean_b": 89.13,
+        "mean_diff": 4.75,
+        "ci95": [
+          1.85,
+          7.71
+        ],
+        "p_perm_2sided": 0.0011
+      },
+      "run_mean": {
+        "mean_a": 93.88,
+        "mean_b": 88.42,
+        "mean_diff": 5.46,
+        "ci95": [
+          2.17,
+          8.97
+        ],
+        "p_perm_2sided": 0.0024
+      },
+      "reset": {
+        "mean_a": 93.88,
+        "mean_b": 72.07,
+        "mean_diff": 21.81,
+        "ci95": [
+          18.88,
+          24.95
+        ],
+        "p_perm_2sided": 0.0001
+      }
+    },
+    "clean_worked_example": {
+      "e1": "Carlos Quentin",
+      "e1_rel": "P108",
+      "e1_years": [
+        2011,
+        2015
+      ],
+      "e2": "Djibril Ciss\u00e9",
+      "e2_rel": "P54",
+      "e2_years": [
+        2004,
+        2013
+      ],
+      "chunk_0": "Djibril Ciss\u00e9: After seven years at the club , he had a six-month spell at N\u00eemes Olympique , before moving to AJ Auxerre , joining the clubs youth system . Carlos Quentin: On December 31 , 2011 , Quentin was traded from the White Sox to his home town San Diego Padres for Sim\u00f3n Castro and Pedro Hern\u00e1ndez . 2012 .",
+      "update_a": "Later update on Carlos Quentin: Quentin signed a minor league deal with the Seattle Mariners on April 22 , 2015 , and was assigned to the Tacoma Rainiers .",
+      "update_b": "Later update on Djibril Ciss\u00e9: He also had further spells in English football with Sunderland and Queens Park Rangers , and France with Olympique de Marseille and SC Bastia .",
+      "close": "Latest archived profile summary covering Carlos Quentin and Djibril Ciss\u00e9.",
+      "cands_e1": [
+        "Carlos Quentin (current employer or organization of): Seattle Mariners.",
+        "Carlos Quentin (current employer or organization of): White Sox.",
+        "Djibril Ciss\u00e9 (current sports team of): AJ Auxerre."
+      ],
+      "cands_e2": [
+        "Djibril Ciss\u00e9 (current sports team of): AJ Auxerre.",
+        "Djibril Ciss\u00e9 (current sports team of): Queens Park Rangers.",
+        "Andrew D. Martin (current employer or organization of): Department of Political Science at State University of New York at Stony Brook."
+      ]
+    }
+  },
+  "verified_same_rel_1k": {
+    "n_episodes": 120,
+    "pool_size": 137,
+    "metrics": {
+      "hare_v2": {
+        "indep_joint": 64.17,
+        "cf_both_flip": 45.83,
+        "cf_strict_all4": 33.33,
+        "same_entity_val_swap_flip": 86.67,
+        "twin240_tie_avg_ndcg10": 87.7
+      },
+      "sup_matched_indep": {
+        "indep_joint": 49.17,
+        "cf_both_flip": 23.33,
+        "cf_strict_all4": 2.5,
+        "same_entity_val_swap_flip": 80.0,
+        "twin240_tie_avg_ndcg10": 84.42
+      },
+      "sup_orig_cache": {
+        "indep_joint": 52.5,
+        "cf_both_flip": 15.0,
+        "cf_strict_all4": 0.83,
+        "same_entity_val_swap_flip": 64.17,
+        "twin240_tie_avg_ndcg10": 83.6
+      },
+      "rec_cache_0.85": {
+        "indep_joint": 43.33,
+        "cf_both_flip": 15.83,
+        "cf_strict_all4": 2.5,
+        "same_entity_val_swap_flip": 73.33,
+        "twin240_tie_avg_ndcg10": 83.98
+      },
+      "sim_cache_soft": {
+        "indep_joint": 25.83,
+        "cf_both_flip": 5.0,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 4.17,
+        "twin240_tie_avg_ndcg10": 82.91
+      },
+      "run_mean": {
+        "indep_joint": 28.33,
+        "cf_both_flip": 2.5,
+        "cf_strict_all4": 0.83,
+        "same_entity_val_swap_flip": 11.67,
+        "twin240_tie_avg_ndcg10": 85.0
+      },
+      "reset": {
+        "indep_joint": 16.67,
+        "cf_both_flip": 0.0,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 0.0,
+        "twin240_tie_avg_ndcg10": 67.32
+      }
+    },
+    "paired_indep_joint_vs": {
+      "sup_matched_indep": {
+        "mean_a": 64.17,
+        "mean_b": 49.17,
+        "mean_diff": 15.0,
+        "ci95": [
+          4.17,
+          25.0
+        ],
+        "p_perm_2sided": 0.0082,
+        "p_mcnemar_exact": 0.0079159,
+        "discordant": {
+          "both": 47,
+          "a_only": 30,
+          "b_only": 12,
+          "neither": 31
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 64.17,
+        "mean_b": 52.5,
+        "mean_diff": 11.67,
+        "ci95": [
+          1.67,
+          21.67
+        ],
+        "p_perm_2sided": 0.0353,
+        "p_mcnemar_exact": 0.03355244,
+        "discordant": {
+          "both": 51,
+          "a_only": 26,
+          "b_only": 12,
+          "neither": 31
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 64.17,
+        "mean_b": 43.33,
+        "mean_diff": 20.83,
+        "ci95": [
+          10.0,
+          31.67
+        ],
+        "p_perm_2sided": 0.0007,
+        "p_mcnemar_exact": 0.00062104,
+        "discordant": {
+          "both": 39,
+          "a_only": 38,
+          "b_only": 13,
+          "neither": 30
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 64.17,
+        "mean_b": 25.83,
+        "mean_diff": 38.33,
+        "ci95": [
+          27.5,
+          49.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 22,
+          "a_only": 55,
+          "b_only": 9,
+          "neither": 34
+        }
+      },
+      "run_mean": {
+        "mean_a": 64.17,
+        "mean_b": 28.33,
+        "mean_diff": 35.83,
+        "ci95": [
+          25.0,
+          46.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 1e-08,
+        "discordant": {
+          "both": 26,
+          "a_only": 51,
+          "b_only": 8,
+          "neither": 35
+        }
+      },
+      "reset": {
+        "mean_a": 64.17,
+        "mean_b": 16.67,
+        "mean_diff": 47.5,
+        "ci95": [
+          36.67,
+          58.33
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 14,
+          "a_only": 63,
+          "b_only": 6,
+          "neither": 37
+        }
+      }
+    },
+    "paired_cf_both_flip_vs": {
+      "sup_matched_indep": {
+        "mean_a": 45.83,
+        "mean_b": 23.33,
+        "mean_diff": 22.5,
+        "ci95": [
+          12.5,
+          32.52
+        ],
+        "p_perm_2sided": 0.0002,
+        "p_mcnemar_exact": 9.849e-05,
+        "discordant": {
+          "both": 18,
+          "a_only": 37,
+          "b_only": 10,
+          "neither": 55
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 45.83,
+        "mean_b": 15.0,
+        "mean_diff": 30.83,
+        "ci95": [
+          20.83,
+          40.83
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 6e-08,
+        "discordant": {
+          "both": 12,
+          "a_only": 43,
+          "b_only": 6,
+          "neither": 59
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 45.83,
+        "mean_b": 15.83,
+        "mean_diff": 30.0,
+        "ci95": [
+          20.0,
+          40.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 2.1e-07,
+        "discordant": {
+          "both": 12,
+          "a_only": 43,
+          "b_only": 7,
+          "neither": 58
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 45.83,
+        "mean_b": 5.0,
+        "mean_diff": 40.83,
+        "ci95": [
+          30.83,
+          50.83
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 2,
+          "a_only": 53,
+          "b_only": 4,
+          "neither": 61
+        }
+      },
+      "run_mean": {
+        "mean_a": 45.83,
+        "mean_b": 2.5,
+        "mean_diff": 43.33,
+        "ci95": [
+          35.0,
+          52.5
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 3,
+          "a_only": 52,
+          "b_only": 0,
+          "neither": 65
+        }
+      },
+      "reset": {
+        "mean_a": 45.83,
+        "mean_b": 0.0,
+        "mean_diff": 45.83,
+        "ci95": [
+          36.67,
+          55.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 55,
+          "b_only": 0,
+          "neither": 65
+        }
+      }
+    },
+    "paired_same_entity_swap_vs": {
+      "sup_matched_indep": {
+        "mean_a": 86.67,
+        "mean_b": 80.0,
+        "mean_diff": 6.67,
+        "ci95": [
+          -0.83,
+          14.17
+        ],
+        "p_perm_2sided": 0.14549,
+        "p_mcnemar_exact": 0.15158963,
+        "discordant": {
+          "both": 88,
+          "a_only": 16,
+          "b_only": 8,
+          "neither": 8
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 86.67,
+        "mean_b": 64.17,
+        "mean_diff": 22.5,
+        "ci95": [
+          13.33,
+          31.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 7.43e-06,
+        "discordant": {
+          "both": 72,
+          "a_only": 32,
+          "b_only": 5,
+          "neither": 11
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 86.67,
+        "mean_b": 73.33,
+        "mean_diff": 13.33,
+        "ci95": [
+          3.33,
+          23.33
+        ],
+        "p_perm_2sided": 0.0138,
+        "p_mcnemar_exact": 0.01385297,
+        "discordant": {
+          "both": 77,
+          "a_only": 27,
+          "b_only": 11,
+          "neither": 5
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 86.67,
+        "mean_b": 4.17,
+        "mean_diff": 82.5,
+        "ci95": [
+          75.0,
+          89.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 5,
+          "a_only": 99,
+          "b_only": 0,
+          "neither": 16
+        }
+      },
+      "run_mean": {
+        "mean_a": 86.67,
+        "mean_b": 11.67,
+        "mean_diff": 75.0,
+        "ci95": [
+          65.83,
+          83.33
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 10,
+          "a_only": 94,
+          "b_only": 4,
+          "neither": 12
+        }
+      },
+      "reset": {
+        "mean_a": 86.67,
+        "mean_b": 0.0,
+        "mean_diff": 86.67,
+        "ci95": [
+          80.0,
+          92.5
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 104,
+          "b_only": 0,
+          "neither": 16
+        }
+      }
+    },
+    "paired_twin240_vs": {
+      "sup_matched_indep": {
+        "mean_a": 87.7,
+        "mean_b": 84.42,
+        "mean_diff": 3.29,
+        "ci95": [
+          -0.25,
+          6.85
+        ],
+        "p_perm_2sided": 0.08009
+      },
+      "sup_orig_cache": {
+        "mean_a": 87.7,
+        "mean_b": 83.6,
+        "mean_diff": 4.1,
+        "ci95": [
+          0.29,
+          7.95
+        ],
+        "p_perm_2sided": 0.0388
+      },
+      "rec_cache_0.85": {
+        "mean_a": 87.7,
+        "mean_b": 83.98,
+        "mean_diff": 3.72,
+        "ci95": [
+          -0.08,
+          7.49
+        ],
+        "p_perm_2sided": 0.06059
+      },
+      "sim_cache_soft": {
+        "mean_a": 87.7,
+        "mean_b": 82.91,
+        "mean_diff": 4.8,
+        "ci95": [
+          0.63,
+          8.88
+        ],
+        "p_perm_2sided": 0.0266
+      },
+      "run_mean": {
+        "mean_a": 87.7,
+        "mean_b": 85.0,
+        "mean_diff": 2.7,
+        "ci95": [
+          -0.98,
+          6.38
+        ],
+        "p_perm_2sided": 0.16018
+      },
+      "reset": {
+        "mean_a": 87.7,
+        "mean_b": 67.32,
+        "mean_diff": 20.39,
+        "ci95": [
+          16.91,
+          23.87
+        ],
+        "p_perm_2sided": 0.0001
+      }
+    },
+    "clean_worked_example": {
+      "e1": "Dmitry Mishin",
+      "e1_rel": "P108",
+      "e1_years": [
+        1942,
+        1998
+      ],
+      "e2": "Georges Pompidou",
+      "e2_rel": "P39",
+      "e2_years": [
+        1965,
+        1974
+      ],
+      "chunk_0": "Dmitry Mishin: During his studies at the Faculty of Physics and Mathematics of the Ural State University ( 1938\u20131942 ) , one of his mentors was . Georges Pompidou: He previously was Prime Minister of France from 1962 to 1968\u2014the longest tenure in the positions history .",
+      "update_a": "Later update on Dmitry Mishin: Dmitry Mishin Dmitry Dmitriyevich Mishin ( Russian : \u0414\u043c\u0438\u0301\u0442\u0440\u0438\u0439 \u0414\u043c\u0438\u0301\u0442\u0440\u0438\u0435\u0432\u0438\u0447 \u041c\u0438\u0301\u0448\u0438\u043d ; January 25 [ February 7 ] 1919 , Turinsk \u2013 August 26 , 1998 , Tver ) was a Soviet and Russian physicist , Doctor ( habilitate ) of physical and mathematical sciences , professor , founder of the scientific school of magnetic scien\u0441\u0435 in Tver State University .",
+      "update_b": "Later update on Georges Pompidou: Georges Pompidou Georges Jean Raymond Pompidou ( , ; 5 July 19112 April 1974 ) was a French politician who served as President of France from 1969 until his death in 1974 .",
+      "close": "Latest archived profile summary covering Dmitry Mishin and Georges Pompidou.",
+      "cands_e1": [
+        "Dmitry Mishin (current employer or organization of): Tver State University.",
+        "Dmitry Mishin (current employer or organization of): Faculty of Physics and Mathematics of the Ural State University.",
+        "Georges Pompidou (current position or public office held by): Prime Minister of France."
+      ],
+      "cands_e2": [
+        "Georges Pompidou (current position or public office held by): Prime Minister of France.",
+        "Georges Pompidou (current position or public office held by): president of France.",
+        "Andy Myers (current sports team of): Chelsea."
+      ]
+    }
+  },
+  "verified_same_rel_2k": {
+    "n_episodes": 120,
+    "pool_size": 137,
+    "metrics": {
+      "hare_v2": {
+        "indep_joint": 64.17,
+        "cf_both_flip": 38.33,
+        "cf_strict_all4": 31.67,
+        "same_entity_val_swap_flip": 82.5,
+        "twin240_tie_avg_ndcg10": 87.04
+      },
+      "sup_matched_indep": {
+        "indep_joint": 45.83,
+        "cf_both_flip": 22.5,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 80.0,
+        "twin240_tie_avg_ndcg10": 81.54
+      },
+      "sup_orig_cache": {
+        "indep_joint": 15.0,
+        "cf_both_flip": 0.83,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 0.0,
+        "twin240_tie_avg_ndcg10": 73.6
+      },
+      "rec_cache_0.85": {
+        "indep_joint": 30.83,
+        "cf_both_flip": 5.0,
+        "cf_strict_all4": 3.33,
+        "same_entity_val_swap_flip": 40.83,
+        "twin240_tie_avg_ndcg10": 74.66
+      },
+      "sim_cache_soft": {
+        "indep_joint": 21.67,
+        "cf_both_flip": 0.83,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 5.83,
+        "twin240_tie_avg_ndcg10": 77.75
+      },
+      "run_mean": {
+        "indep_joint": 26.67,
+        "cf_both_flip": 0.0,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 8.33,
+        "twin240_tie_avg_ndcg10": 76.34
+      },
+      "reset": {
+        "indep_joint": 20.0,
+        "cf_both_flip": 0.0,
+        "cf_strict_all4": 0.0,
+        "same_entity_val_swap_flip": 0.0,
+        "twin240_tie_avg_ndcg10": 60.72
+      }
+    },
+    "paired_indep_joint_vs": {
+      "sup_matched_indep": {
+        "mean_a": 64.17,
+        "mean_b": 45.83,
+        "mean_diff": 18.33,
+        "ci95": [
+          8.33,
+          28.33
+        ],
+        "p_perm_2sided": 0.0006,
+        "p_mcnemar_exact": 0.00094067,
+        "discordant": {
+          "both": 45,
+          "a_only": 32,
+          "b_only": 10,
+          "neither": 33
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 64.17,
+        "mean_b": 15.0,
+        "mean_diff": 49.17,
+        "ci95": [
+          39.17,
+          58.33
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 16,
+          "a_only": 61,
+          "b_only": 2,
+          "neither": 41
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 64.17,
+        "mean_b": 30.83,
+        "mean_diff": 33.33,
+        "ci95": [
+          22.5,
+          44.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 9e-08,
+        "discordant": {
+          "both": 28,
+          "a_only": 49,
+          "b_only": 9,
+          "neither": 34
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 64.17,
+        "mean_b": 21.67,
+        "mean_diff": 42.5,
+        "ci95": [
+          31.67,
+          52.5
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 20,
+          "a_only": 57,
+          "b_only": 6,
+          "neither": 37
+        }
+      },
+      "run_mean": {
+        "mean_a": 64.17,
+        "mean_b": 26.67,
+        "mean_diff": 37.5,
+        "ci95": [
+          26.67,
+          47.5
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 25,
+          "a_only": 52,
+          "b_only": 7,
+          "neither": 36
+        }
+      },
+      "reset": {
+        "mean_a": 64.17,
+        "mean_b": 20.0,
+        "mean_diff": 44.17,
+        "ci95": [
+          34.17,
+          54.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 20,
+          "a_only": 57,
+          "b_only": 4,
+          "neither": 39
+        }
+      }
+    },
+    "paired_cf_both_flip_vs": {
+      "sup_matched_indep": {
+        "mean_a": 38.33,
+        "mean_b": 22.5,
+        "mean_diff": 15.83,
+        "ci95": [
+          5.0,
+          26.67
+        ],
+        "p_perm_2sided": 0.0094,
+        "p_mcnemar_exact": 0.00794273,
+        "discordant": {
+          "both": 13,
+          "a_only": 33,
+          "b_only": 14,
+          "neither": 60
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 38.33,
+        "mean_b": 0.83,
+        "mean_diff": 37.5,
+        "ci95": [
+          28.33,
+          46.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 46,
+          "b_only": 1,
+          "neither": 73
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 38.33,
+        "mean_b": 5.0,
+        "mean_diff": 33.33,
+        "ci95": [
+          23.33,
+          43.33
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 1,
+          "a_only": 45,
+          "b_only": 5,
+          "neither": 69
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 38.33,
+        "mean_b": 0.83,
+        "mean_diff": 37.5,
+        "ci95": [
+          28.33,
+          46.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 46,
+          "b_only": 1,
+          "neither": 73
+        }
+      },
+      "run_mean": {
+        "mean_a": 38.33,
+        "mean_b": 0.0,
+        "mean_diff": 38.33,
+        "ci95": [
+          30.0,
+          46.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 46,
+          "b_only": 0,
+          "neither": 74
+        }
+      },
+      "reset": {
+        "mean_a": 38.33,
+        "mean_b": 0.0,
+        "mean_diff": 38.33,
+        "ci95": [
+          30.0,
+          46.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 46,
+          "b_only": 0,
+          "neither": 74
+        }
+      }
+    },
+    "paired_same_entity_swap_vs": {
+      "sup_matched_indep": {
+        "mean_a": 82.5,
+        "mean_b": 80.0,
+        "mean_diff": 2.5,
+        "ci95": [
+          -5.83,
+          10.83
+        ],
+        "p_perm_2sided": 0.69633,
+        "p_mcnemar_exact": 0.70110804,
+        "discordant": {
+          "both": 84,
+          "a_only": 15,
+          "b_only": 12,
+          "neither": 9
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 82.5,
+        "mean_b": 0.0,
+        "mean_diff": 82.5,
+        "ci95": [
+          75.81,
+          89.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 99,
+          "b_only": 0,
+          "neither": 21
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 82.5,
+        "mean_b": 40.83,
+        "mean_diff": 41.67,
+        "ci95": [
+          30.0,
+          52.5
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 40,
+          "a_only": 59,
+          "b_only": 9,
+          "neither": 12
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 82.5,
+        "mean_b": 5.83,
+        "mean_diff": 76.67,
+        "ci95": [
+          68.33,
+          85.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 5,
+          "a_only": 94,
+          "b_only": 2,
+          "neither": 19
+        }
+      },
+      "run_mean": {
+        "mean_a": 82.5,
+        "mean_b": 8.33,
+        "mean_diff": 74.17,
+        "ci95": [
+          65.83,
+          81.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 9,
+          "a_only": 90,
+          "b_only": 1,
+          "neither": 20
+        }
+      },
+      "reset": {
+        "mean_a": 82.5,
+        "mean_b": 0.0,
+        "mean_diff": 82.5,
+        "ci95": [
+          75.81,
+          89.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 99,
+          "b_only": 0,
+          "neither": 21
+        }
+      }
+    },
+    "paired_twin240_vs": {
+      "sup_matched_indep": {
+        "mean_a": 87.04,
+        "mean_b": 81.54,
+        "mean_diff": 5.5,
+        "ci95": [
+          1.2,
+          9.83
+        ],
+        "p_perm_2sided": 0.0138
+      },
+      "sup_orig_cache": {
+        "mean_a": 87.04,
+        "mean_b": 73.6,
+        "mean_diff": 13.44,
+        "ci95": [
+          8.3,
+          18.75
+        ],
+        "p_perm_2sided": 0.0001
+      },
+      "rec_cache_0.85": {
+        "mean_a": 87.04,
+        "mean_b": 74.66,
+        "mean_diff": 12.38,
+        "ci95": [
+          7.22,
+          17.37
+        ],
+        "p_perm_2sided": 0.0001
+      },
+      "sim_cache_soft": {
+        "mean_a": 87.04,
+        "mean_b": 77.75,
+        "mean_diff": 9.29,
+        "ci95": [
+          4.45,
+          14.17
+        ],
+        "p_perm_2sided": 0.0005
+      },
+      "run_mean": {
+        "mean_a": 87.04,
+        "mean_b": 76.34,
+        "mean_diff": 10.7,
+        "ci95": [
+          5.92,
+          15.31
+        ],
+        "p_perm_2sided": 0.0001
+      },
+      "reset": {
+        "mean_a": 87.04,
+        "mean_b": 60.72,
+        "mean_diff": 26.31,
+        "ci95": [
+          22.28,
+          30.52
+        ],
+        "p_perm_2sided": 0.0001
+      }
+    },
+    "clean_worked_example": {
+      "e1": "Cletus Avoka",
+      "e1_rel": "P39",
+      "e1_years": [
+        2008,
+        2017
+      ],
+      "e2": "Isaac Tichenor",
+      "e2_rel": "P39",
+      "e2_years": [
+        1783,
+        1821
+      ],
+      "chunk_0": "Isaac Tichenor: He was a member of the Vermont House of Representatives from 1781 to 1784 and served as Speaker of the House in 1783 . Cletus Avoka: He was formerly the Member of Parliament for Bawku West constituency in the Upper East region of Ghana from 1993 to 2005 .",
+      "update_a": "Later update on Cletus Avoka: Cletus Avoka Cletus Apul Avoka ( born 20 November 1951 ) is Ghanaian lawyer , politician and member of the Parliament of Ghana representing the Zebilla East constituency in the Upper East region .",
+      "update_b": "Later update on Isaac Tichenor: In 1815 , Tichenor returned to the United States Senate , where he served until 1821 .",
+      "close": "Latest archived profile summary covering Cletus Avoka and Isaac Tichenor.",
+      "cands_e1": [
+        "Cletus Avoka (current position or public office held by): member of the Parliament of Ghana.",
+        "Cletus Avoka (current position or public office held by): Member of Parliament.",
+        "Isaac Tichenor (current position or public office held by): Speaker of the House."
+      ],
+      "cands_e2": [
+        "Isaac Tichenor (current position or public office held by): Speaker of the House.",
+        "Isaac Tichenor (current position or public office held by): United States Senate.",
+        "Aman Verma (footballer) (current sports team of): Redditch United."
+      ]
+    }
+  },
+  "total_sec": 464.1
+}

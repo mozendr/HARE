@@ -1,0 +1,195 @@
+{
+  "seeds": [
+    42,
+    137,
+    2026
+  ],
+  "missing_swap_baselines": {
+    "ema_0.80_swap1024": 50.0,
+    "win2048_swap1024": 38.8
+  },
+  "runs": {
+    "vector_state": [
+      {
+        "zero_err": 0.0,
+        "eps_1e4_jump": 0.0,
+        "overwrite_wiki_512": {
+          "upd_3way": 27.5,
+          "pres_3way": 33.8,
+          "joint_both": 5.0
+        },
+        "overwrite_wiki_2048": {
+          "upd_3way": 28.3,
+          "pres_3way": 36.7,
+          "joint_both": 5.0
+        },
+        "overwrite_3key_zeroshot": {
+          "upd_3way": 33.3,
+          "pres_3way": 30.8,
+          "joint_both": 1.7
+        },
+        "swapped_binding_wiki_1024": {
+          "flip_acc": 49.2
+        },
+        "seed": 42,
+        "train_sec": 242.4
+      },
+      {
+        "zero_err": 0.0,
+        "eps_1e4_jump": 0.0,
+        "overwrite_wiki_512": {
+          "upd_3way": 33.8,
+          "pres_3way": 31.2,
+          "joint_both": 0.0
+        },
+        "overwrite_wiki_2048": {
+          "upd_3way": 35.0,
+          "pres_3way": 31.7,
+          "joint_both": 1.7
+        },
+        "overwrite_3key_zeroshot": {
+          "upd_3way": 31.7,
+          "pres_3way": 37.5,
+          "joint_both": 3.3
+        },
+        "swapped_binding_wiki_1024": {
+          "flip_acc": 50.4
+        },
+        "seed": 137,
+        "train_sec": 241.6
+      },
+      {
+        "zero_err": 0.0,
+        "eps_1e4_jump": 0.0,
+        "overwrite_wiki_512": {
+          "upd_3way": 27.5,
+          "pres_3way": 40.0,
+          "joint_both": 2.5
+        },
+        "overwrite_wiki_2048": {
+          "upd_3way": 26.7,
+          "pres_3way": 35.0,
+          "joint_both": 3.3
+        },
+        "overwrite_3key_zeroshot": {
+          "upd_3way": 30.0,
+          "pres_3way": 28.3,
+          "joint_both": 0.0
+        },
+        "swapped_binding_wiki_1024": {
+          "flip_acc": 49.2
+        },
+        "seed": 2026,
+        "train_sec": 241.2
+      }
+    ],
+    "lora_win1024": [
+      {
+        "seed": 42,
+        "train_sec": 115.1,
+        "overwrite_wiki_512": {
+          "upd_3way": 100.0,
+          "pres_3way": 100.0,
+          "joint_both": 100.0
+        },
+        "overwrite_wiki_2048": {
+          "upd_3way": 33.3,
+          "pres_3way": 38.3,
+          "joint_both": 5.0
+        },
+        "overwrite_3key_zeroshot": {
+          "upd_3way": 100.0,
+          "pres_3way": 100.0,
+          "joint_both": 100.0
+        },
+        "swapped_binding_wiki_1024": {
+          "flip_acc": 74.6
+        }
+      },
+      {
+        "seed": 137,
+        "train_sec": 115.1,
+        "overwrite_wiki_512": {
+          "upd_3way": 100.0,
+          "pres_3way": 100.0,
+          "joint_both": 100.0
+        },
+        "overwrite_wiki_2048": {
+          "upd_3way": 25.0,
+          "pres_3way": 30.0,
+          "joint_both": 1.7
+        },
+        "overwrite_3key_zeroshot": {
+          "upd_3way": 100.0,
+          "pres_3way": 100.0,
+          "joint_both": 100.0
+        },
+        "swapped_binding_wiki_1024": {
+          "flip_acc": 62.5
+        }
+      },
+      {
+        "seed": 2026,
+        "train_sec": 115.0,
+        "overwrite_wiki_512": {
+          "upd_3way": 100.0,
+          "pres_3way": 100.0,
+          "joint_both": 100.0
+        },
+        "overwrite_wiki_2048": {
+          "upd_3way": 26.7,
+          "pres_3way": 35.0,
+          "joint_both": 0.0
+        },
+        "overwrite_3key_zeroshot": {
+          "upd_3way": 100.0,
+          "pres_3way": 100.0,
+          "joint_both": 100.0
+        },
+        "swapped_binding_wiki_1024": {
+          "flip_acc": 72.9
+        }
+      }
+    ]
+  },
+  "summary": {
+    "vector_state": {
+      "ov512_joint": {
+        "mean": 2.5,
+        "std": 2.04
+      },
+      "ov2048_joint": {
+        "mean": 3.33,
+        "std": 1.35
+      },
+      "ov3key_joint": {
+        "mean": 1.67,
+        "std": 1.35
+      },
+      "swap1024_flip": {
+        "mean": 49.6,
+        "std": 0.57
+      }
+    },
+    "lora_win1024": {
+      "ov512_joint": {
+        "mean": 100.0,
+        "std": 0.0
+      },
+      "ov2048_joint": {
+        "mean": 2.23,
+        "std": 2.08
+      },
+      "ov3key_joint": {
+        "mean": 100.0,
+        "std": 0.0
+      },
+      "swap1024_flip": {
+        "mean": 70.0,
+        "std": 5.35
+      }
+    }
+  },
+  "vector_adapter_params": 66788576,
+  "total_sec": 1226.0
+}

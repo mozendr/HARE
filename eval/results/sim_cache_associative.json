@@ -1,0 +1,23 @@
+{
+  "ov512_joint": {
+    "sim_cache_top1": 30.0,
+    "sim_cache_top2": 13.8,
+    "sim_cache_soft": 13.8
+  },
+  "ov2048_joint": {
+    "sim_cache_top1": 36.7,
+    "sim_cache_top2": 16.7,
+    "sim_cache_soft": 15.0
+  },
+  "ov3key_joint": {
+    "sim_cache_top1": 20.0,
+    "sim_cache_top2": 6.7,
+    "sim_cache_soft": 8.3
+  },
+  "swap1024_flip": {
+    "sim_cache_top1": 100.0,
+    "sim_cache_top2": 97.5,
+    "sim_cache_soft": 97.5
+  },
+  "sec": 41.2
+}

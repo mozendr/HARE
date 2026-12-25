@@ -1,0 +1,141 @@
+{
+  "model": "gte_mean",
+  "max_length": 8190,
+  "longembed": {
+    "independent": {
+      "per_split": {
+        "Needle": {
+          "test_256": 88.0,
+          "test_512": 82.0,
+          "test_1024": 76.0,
+          "test_2048": 44.0,
+          "test_4096": 54.0,
+          "test_8192": 30.0,
+          "test_16384": 32.0,
+          "test_32768": 16.0
+        },
+        "Passkey": {
+          "test_256": 80.0,
+          "test_512": 82.0,
+          "test_1024": 52.0,
+          "test_2048": 12.0,
+          "test_4096": 0.0,
+          "test_8192": 86.0,
+          "test_16384": 50.0,
+          "test_32768": 22.0
+        },
+        "NarrativeQA": {
+          "test": 32.28
+        },
+        "QMSum": {
+          "test": 51.14
+        },
+        "WikimQA": {
+          "test": 83.64
+        },
+        "SummScreenFD": {
+          "validation": 87.39
+        }
+      },
+      "Needle": 52.75,
+      "Passkey": 48.0,
+      "NarrativeQA": 32.28,
+      "QMSum": 51.14,
+      "WikimQA": 83.64,
+      "SummScreenFD": 87.39,
+      "Natural4_AVG": 63.61,
+      "InfoLoc2_AVG": 50.38,
+      "All6_AVG": 59.2
+    },
+    "offline_late": {
+      "per_split": {
+        "Needle": {
+          "test_256": 88.0,
+          "test_512": 66.0,
+          "test_1024": 28.0,
+          "test_2048": 20.0,
+          "test_4096": 16.0,
+          "test_8192": 6.0,
+          "test_16384": 2.0,
+          "test_32768": 4.0
+        },
+        "Passkey": {
+          "test_256": 80.0,
+          "test_512": 70.0,
+          "test_1024": 56.0,
+          "test_2048": 6.0,
+          "test_4096": 0.0,
+          "test_8192": 2.0,
+          "test_16384": 2.0,
+          "test_32768": 8.0
+        },
+        "NarrativeQA": {
+          "test": 19.1
+        },
+        "QMSum": {
+          "test": 23.17
+        },
+        "WikimQA": {
+          "test": 72.38
+        },
+        "SummScreenFD": {
+          "validation": 67.11
+        }
+      },
+      "Needle": 28.75,
+      "Passkey": 28.0,
+      "NarrativeQA": 19.1,
+      "QMSum": 23.17,
+      "WikimQA": 72.38,
+      "SummScreenFD": 67.11,
+      "Natural4_AVG": 45.44,
+      "InfoLoc2_AVG": 28.38,
+      "All6_AVG": 39.75
+    },
+    "token_maxsim_offline": {
+      "per_split": {
+        "Needle": {
+          "test_256": 94.0,
+          "test_512": 80.0,
+          "test_1024": 72.0,
+          "test_2048": 64.0,
+          "test_4096": 62.0,
+          "test_8192": 52.0,
+          "test_16384": 30.0,
+          "test_32768": 14.0
+        },
+        "Passkey": {
+          "test_256": 100.0,
+          "test_512": 100.0,
+          "test_1024": 100.0,
+          "test_2048": 100.0,
+          "test_4096": 98.0,
+          "test_8192": 100.0,
+          "test_16384": 54.0,
+          "test_32768": 26.0
+        },
+        "NarrativeQA": {
+          "test": 53.72
+        },
+        "QMSum": {
+          "test": 61.63
+        },
+        "WikimQA": {
+          "test": 95.64
+        },
+        "SummScreenFD": {
+          "validation": 98.01
+        }
+      },
+      "Needle": 58.5,
+      "Passkey": 84.75,
+      "NarrativeQA": 53.72,
+      "QMSum": 61.63,
+      "WikimQA": 95.64,
+      "SummScreenFD": 98.01,
+      "Natural4_AVG": 77.25,
+      "InfoLoc2_AVG": 71.62,
+      "All6_AVG": 75.38
+    }
+  }
+}

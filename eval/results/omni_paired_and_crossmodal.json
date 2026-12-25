@@ -1,0 +1,197 @@
+{
+  "joint_34frame_audit": {
+    "processor_seq_len": 8774,
+    "processor_image_tokens": 8704,
+    "config_max_position_embeddings": 262144,
+    "concat_embeds_seq_len": 8840,
+    "truncates_opening_frame": false,
+    "extrapolation_mechanism": "Native position limit is 262,144 tokens (>> 8,774 tokens for 34 frames); zero tokens are truncated and opening frame positions 0..259 are fully intact."
+  },
+  "text_to_video_controls": {
+    "K=0": {
+      "means_pct": {
+        "tv_plain": 50.0,
+        "tv_parsed": 48.75,
+        "video_only": 45.42,
+        "wrong_text": 41.25,
+        "text_only": 50.0,
+        "late_fusion_50_50": 95.0
+      },
+      "paired_tv_plain_vs_video_only": {
+        "mean_a": 50.0,
+        "mean_b": 45.42,
+        "mean_diff": 4.58,
+        "ci95": [
+          1.25,
+          8.12
+        ],
+        "p_perm_2sided": 0.0158
+      },
+      "paired_tv_plain_vs_wrong_text": {
+        "mean_a": 50.0,
+        "mean_b": 41.25,
+        "mean_diff": 8.75,
+        "ci95": [
+          2.08,
+          15.83
+        ],
+        "p_perm_2sided": 0.0207
+      },
+      "paired_tv_plain_vs_text_only": {
+        "mean_a": 50.0,
+        "mean_b": 50.0,
+        "mean_diff": 0.0,
+        "ci95": [
+          -4.17,
+          4.17
+        ],
+        "p_perm_2sided": 1.0
+      },
+      "paired_tv_plain_vs_late_fusion": {
+        "mean_a": 50.0,
+        "mean_b": 95.0,
+        "mean_diff": -45.0,
+        "ci95": [
+          -49.17,
+          -40.42
+        ],
+        "p_perm_2sided": 0.0001
+      }
+    },
+    "K=3": {
+      "means_pct": {
+        "tv_plain": 56.67,
+        "tv_parsed": 53.75,
+        "video_only": 47.5,
+        "wrong_text": 40.83,
+        "text_only": 50.0,
+        "late_fusion_50_50": 96.67
+      },
+      "paired_tv_plain_vs_video_only": {
+        "mean_a": 56.67,
+        "mean_b": 47.5,
+        "mean_diff": 9.17,
+        "ci95": [
+          4.79,
+          13.75
+        ],
+        "p_perm_2sided": 0.0004
+      },
+      "paired_tv_plain_vs_wrong_text": {
+        "mean_a": 56.67,
+        "mean_b": 40.83,
+        "mean_diff": 15.83,
+        "ci95": [
+          7.5,
+          24.58
+        ],
+        "p_perm_2sided": 0.0006
+      },
+      "paired_tv_plain_vs_text_only": {
+        "mean_a": 56.67,
+        "mean_b": 50.0,
+        "mean_diff": 6.67,
+        "ci95": [
+          2.08,
+          11.25
+        ],
+        "p_perm_2sided": 0.011
+      },
+      "paired_tv_plain_vs_late_fusion": {
+        "mean_a": 56.67,
+        "mean_b": 96.67,
+        "mean_diff": -40.0,
+        "ci95": [
+          -45.0,
+          -35.0
+        ],
+        "p_perm_2sided": 0.0001
+      }
+    },
+    "K=6": {
+      "means_pct": {
+        "tv_plain": 59.58,
+        "tv_parsed": 50.83,
+        "video_only": 48.12,
+        "wrong_text": 37.08,
+        "text_only": 50.0,
+        "late_fusion_50_50": 96.25
+      },
+      "paired_tv_plain_vs_video_only": {
+        "mean_a": 59.58,
+        "mean_b": 48.12,
+        "mean_diff": 11.46,
+        "ci95": [
+          7.5,
+          15.62
+        ],
+        "p_perm_2sided": 0.0001
+      },
+      "paired_tv_plain_vs_wrong_text": {
+        "mean_a": 59.58,
+        "mean_b": 37.08,
+        "mean_diff": 22.5,
+        "ci95": [
+          14.58,
+          30.83
+        ],
+        "p_perm_2sided": 0.0001
+      },
+      "paired_tv_plain_vs_text_only": {
+        "mean_a": 59.58,
+        "mean_b": 50.0,
+        "mean_diff": 9.58,
+        "ci95": [
+          5.0,
+          14.17
+        ],
+        "p_perm_2sided": 0.0002
+      },
+      "paired_tv_plain_vs_late_fusion": {
+        "mean_a": 59.58,
+        "mean_b": 96.25,
+        "mean_diff": -36.67,
+        "ci95": [
+          -40.83,
+          -32.5
+        ],
+        "p_perm_2sided": 0.0001
+      }
+    }
+  },
+  "video_k32_paired": {
+    "n_families": 60,
+    "joint_seq_len_tokens": 8840,
+    "paired_hare_vs_joint": {
+      "mean_a": 75.83,
+      "mean_b": 76.25,
+      "mean_diff": -0.42,
+      "ci95": [
+        -8.33,
+        7.5
+      ],
+      "p_perm_2sided": 1.0
+    },
+    "paired_hare_vs_reset": {
+      "mean_a": 75.83,
+      "mean_b": 47.71,
+      "mean_diff": 28.12,
+      "ci95": [
+        22.29,
+        33.96
+      ],
+      "p_perm_2sided": 0.0001
+    },
+    "paired_hare_vs_mean": {
+      "mean_a": 75.83,
+      "mean_b": 92.92,
+      "mean_diff": -17.08,
+      "ci95": [
+        -22.92,
+        -11.66
+      ],
+      "p_perm_2sided": 0.0001
+    }
+  },
+  "sec": 2715.2
+}

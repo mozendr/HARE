@@ -1,0 +1,1111 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{microtype}
+\usepackage[margin=0.75in]{geometry}
+\setlength{\emergencystretch}{2em}
+\raggedbottom
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
+
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{xcolor}
+
+\newtheorem{proposition}{Proposition}
+
+\captionsetup{font=small,labelfont=bf}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!55!black,
+    citecolor=blue!55!black,
+    urlcolor=blue!55!black
+}
+
+\title{\textbf{Stateful Embeddings via State-Gated Parallel Recurrence}}
+
+\author{
+\textbf{Alper-Ender Osman}
+}
+
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Standard embedding methods typically apply their encoder to every arriving chunk, either losing all previous state or re-encoding an increasing prefix length.
+Running averages and bounded vector caches can retain key static facts cheaply, but struggle to overwrite old facts for an entity within a single query-independent embedding.
+Hence we propose \textbf{HARE} (Hybrid Attention Recurrence Embeddings), which can be grafted onto any existing frozen bidirectional encoder by adding a \textbf{State-Gated Parallel Recurrence (SGPR)} branch at each layer.
+Each SGPR branch runs a generalized Householder gated delta rule on the layer input in parallel with attention and adds its output as a residual.
+Outgoing state writes use current token values, whereas the added residual reads only the incoming state without current-chunk writes ($\mathbf{v}_\tau = \mathbf{0}$).
+We show that this readout recovers the frozen model exactly when the incoming state is zero, changes the layer output by at most a constant factor times the incoming state norm, and keeps the persistent state size independent of stream length.
+We find superior performance over vector state, diagonal decay, and static readout baselines on associative overwrite and role-swap tasks using Wikipedia filler, better selective overwrites than chunk caches, and retention beyond a supervised 1K-token window.
+On evolving Wikipedia biographies (TimeQA-Stream), our unified model (HARE-Unified) outperforms simple heuristics and a trained chunk cache across three seeds for 1K--8K filler length (56.4--61.4\% vs.\ 44.7--54.2\% mean joint accuracy) and continues to carry context over 400 interleaved documents (83.5--84.4 vs.\ 80.4--80.5 with resetting).
+On a separate-chunk 2K control without initial-chunk mixing ($N=120$), zero-shot HARE-Unified reaches 67.1\% and three-seed symmetric-trained HARE-Sym reaches 69.4$\pm$1.9\% mean joint accuracy (49.4$\pm$2.2\% counterfactual flip), compared to 47.2--49.2\% for supervised 1- and 2-layer chunk caches and 36.7\% for a zero-eviction 128d token cache, including on 68 entity-disjoint pairs (67.7\% vs.\ 51.7--53.7\%, seed-42 paired $p = 0.0033$).
+A version of SGPR applied to frozen EmbeddingGemma 2 achieves results close to offline joint attention on paired video streams from Kinetics-Mini at constant per-frame cost, and can pass text states zero-shot into silent video.
+Model checkpoints are available at \url{https://huggingface.co/SixOpen/HARE}.
+\end{abstract}
+
+\section{Introduction}
+
+A wide variety of modalities benefit from dense and multi-vector embeddings, including text, code, images, video, and audio~\cite{reimers2019sentence,karpukhin2020dense,khattab2020colbert,zhang2024mgte}.
+When processing a stream of information, such as multiple issues for a coding assistant, sequences of log messages about system configurations, or video frames of a user's desktop environment, information later in the stream will be relevant to and depend on previous information.
+If we wish to index each chunk individually with an encoder, we forgo all previous information; conversely, if we wish to re-encode all previous information plus the current chunk, we require $N(N+1)/2$ total chunks to be encoded and $O(N^3 b^2)$ total operations over all $N$ chunks, where $b$ is the length of each chunk.
+Taking an average (or exponential average) of all stateless embeddings obtained so far provides good results if there is only one document of interest throughout the whole stream, but degrades when topics interleave, when entity roles swap, or when only one entity's facts should be updated while others stay intact.
+
+We propose to model this as a stateful map:
+\begin{equation}
+    (\mathbf{E}_t, \mathbf{S}_t) = F_\theta(\mathbf{X}_t, \mathbf{S}_{t-1}),
+    \label{eq:stream_map}
+\end{equation}
+where $\mathbf{X}_t$ is the current chunk, $\mathbf{E}_t$ is an embedding to be indexed, and $\mathbf{S}_t$ is a fixed-size matrix representing state associated with each stream (plus a boundary token).
+We encode each chunk in a bidirectional fashion, but apply strict causality between chunks.
+
+We propose \textbf{State-Gated Parallel Recurrence (SGPR)} (see Figure~\ref{fig:overview}), which keeps every pretrained attention layer frozen and adds a generalized Householder gated delta rule (GDR)~\cite{yang2025gateddeltanet} branch to each layer in parallel with the original attention layers.
+Within each chunk, all current values $\mathbf{v}_\tau$ contribute to the outgoing state, while the residual added to each layer's output is calculated with $\mathbf{v}_\tau = \mathbf{0}$ from the homogeneous transport of $\mathbf{S}_{\mathrm{in}}$.
+Therefore, if $\mathbf{S}_{\mathrm{in}} = \mathbf{0}$, the layer returns the unaugmented attention output identically.
+Furthermore, as shown in Proposition~\ref{prop:lipschitz}, the amount added to each layer's output is bounded linearly in $\|\mathbf{S}_{\mathrm{in}}\|_F$.
+If implemented using a fused scan, both the write and read paths share one chunkwise WY factorization per block.
+
+We apply SGPR to frozen GTE-ModernBERT-base (Text HARE) and frozen EmbeddingGemma 2 (HARE-Omni).
+On a range of tasks, including three-seed associative tracking and TimeQA-Stream~\cite{chen2021timeqa} with Wikipedia biographies, performance varies depending on whether earlier facts remain valid.
+A simple cache of chunk embeddings performs best when earlier facts remain valid, while learned recurrent matrix state performs best when a single query-independent stream vector needs to update one entity while leaving another unchanged (65.0--65.8\% vs.\ 50.8--51.7\% with a trained chunk cache, and 42.5--45.8\% vs.\ 20.8\% under counterfactual update swaps).
+Using one unified checkpoint, HARE carries document context across intervening distractors on 400 interleaved streams from Wiki Anaphora, SummScreenFD, GovReport, and QASPER, with constant computation per step and peak memory usage.
+HARE-Omni also applies this methodology to paired Kinetics-Mini video streams, and performs zero-shot text-to-video state transfer without cross-modal transfer training.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_overview.pdf}
+\caption{Overview of HARE and State-Gated Parallel Recurrence (SGPR). \textbf{(a)}~Each incoming chunk $\mathbf{X}_t$ is encoded in a bidirectional fashion, and the resulting embedding $\mathbf{E}_t$ is calculated from this chunk and the incoming multi-layer state $\mathbf{S}_{t-1}$ (updating it to $\mathbf{S}_t$). Previous chunks are therefore never re-encoded. \textbf{(b)}~Inside each layer, current values $\mathbf{v}_\tau$ only contribute to the outgoing state update; the residual added to attention is calculated from $\mathbf{v}_\tau = \mathbf{0}$, that is, from homogeneous transport of $\mathbf{S}_{\mathrm{in}}$. So if $\mathbf{S}_{\mathrm{in}} = \mathbf{0}$, $\mathbf{Y} = f_{\mathrm{attn}}(\mathbf{X})$.}
+\label{fig:overview}
+\end{figure*}
+
+\section{Related Work}
+
+\textbf{Long context and contextual embeddings.}
+Alternating global and sliding window attention, using rotary position embeddings, can support up to 8K tokens for bidirectional models such as ModernBERT~\cite{warner2025modernbert} and mGTE/GTE-ModernBERT~\cite{zhang2024mgte}; multilingual models such as BGE-M3~\cite{chen2024bgem3} also handle 8K tokens. Matryoshka Representation Learning~\cite{kusupati2022matryoshka} allows output dimensions to be truncated.
+Late Chunking~\cite{gunther2024late} pools per-chunk representations after full-document bidirectional attention, Contextual Document Embeddings (CDE)~\cite{morris2025cde} conditions on surrounding documents, and ColBERT~\cite{khattab2020colbert,santhanam2022colbertv2} uses MaxSim over individual token representations. None of these models can maintain or evolve an internal state as data arrives sequentially.
+
+\textbf{Segment memory and parallel hybrids.}
+A variety of transformers with segment memory include Block-Recurrent~\cite{hutchins2022block}, Memorizing~\cite{wu2022memorizing}, Recurrent Memory~\cite{bulatov2022rmt,bulatov2024beyond}, Associative Recurrent Memory~\cite{rodionov2024armt}, and Infini-attention~\cite{munkhdalai2024infini}. The latter combines local attention with readout over previous segments, where the normalized readout is $\sigma(\mathbf{Q})\mathbf{M}_{s-1} / (\sigma(\mathbf{Q})\mathbf{z}_{s-1})$; we test a similar mechanism (static-readout) using an unnormalized query--state product inside SGPR (as opposed to full Infini-attention readout and update).
+A number of models implement linear recurrence: Fast Weight Programmers~\cite{schlag2021linear}, RWKV~\cite{peng2023rwkv,peng2025rwkv7}, Mamba~\cite{gu2024mamba}, DeltaNet~\cite{yang2024deltanet}, and Gated DeltaNet~\cite{yang2025gateddeltanet}, with varying mechanisms to summarize past information. Negative-eigenvalue linear RNNs~\cite{grazzi2025negative} and DeltaProduct~\cite{siems2025deltaproduct} use a $\beta \in (0, 2)$ generalized Householder update to evolve the state.
+MOHAWK~\cite{bick2024mohawk} distills attention layers into recurrent layers; Hymba~\cite{dong2025hymba} incorporates parallel attention and SSM heads during pretraining to create a hybrid model.
+SGPR takes advantage of Gated DeltaNet's~\cite{yang2025gateddeltanet} decomposition of the state into homogeneous and inhomogeneous parts, and parallel WY decomposition by chunk. It only reads out the homogeneous part, that is, the within-chunk product of $\mathbf{A}$ matrices applied to initial state $\mathbf{S}_{\mathrm{in}}$: $\mathbf{S}_\tau^{\mathrm{hom}} = \mathbf{A}_\tau \cdots \mathbf{A}_1 \mathbf{S}_{\mathrm{in}}$, and adds the resulting readout as a residual to frozen bidirectional attention. This allows SGPR to produce exact standalone outputs at zero state, while incoming tokens modify read queries and attenuate aligned subspaces.
+
+\section{Method}
+
+\subsection{Parallel Recurrence with Homogeneous Readout}
+
+Consider layer $\ell \in \{1,\dots,L\}$ of a transformer encoder with native attention module $f_{\mathrm{attn}}$ (local sliding window or global attention), chunk hidden states $\mathbf{X} = (\mathbf{x}_1,\dots,\mathbf{x}_T) \in \mathbb{R}^{B \times T \times d_{\mathrm{model}}}$, and incoming per-head recurrent state $\mathbf{S}_{\mathrm{in}} \in \mathbb{R}^{B \times H \times d \times d}$ in key-value layout ($\mathbf{S}_{\mathrm{in}} = \mathbf{0}$ on standalone inputs or chunk 0).
+Using four learned channelwise token-shift mixtures $\tilde{\mathbf{x}}_\tau^{(m)} = \mathbf{x}_\tau + (\mathbf{x}_{\tau-1} - \mathbf{x}_\tau) \odot \sigma(\boldsymbol{\mu}_m)$ for $m \in \{q,k,v,d\}$ (carrying $\mathbf{x}_0$ across chunk boundaries via a cached boundary hidden state updated only on unpadded positions), each head $h \in \{1,\dots,H\}$ projects $\ell_2$-normalized queries $\mathbf{q}_{\tau,h} \in \mathbb{S}^{d-1}$ and keys $\mathbf{k}_{\tau,h} \in \mathbb{S}^{d-1}$, values $\mathbf{v}_{\tau,h} \in \mathbb{R}^d$, log decay $g_{\tau,h} = -\mathrm{softplus}(W_{g,h} \tilde{\mathbf{x}}_\tau^{(d)} + b_{g,h}) \le 0$ with $\alpha_{\tau,h} = \exp(g_{\tau,h}) \in (0,1]$, and generalized Householder step $\beta_{\tau,h} = 2\sigma(W_{\beta,h} \tilde{\mathbf{x}}_\tau^{(d)} + b_{\beta,h}) \in (0,2)$~\cite{grazzi2025negative,yang2025gateddeltanet}.
+Padding positions set $(g_{\tau,h}, \beta_{\tau,h}) = (0, 0)$ via masked selection so pad tokens leave the state unchanged.
+
+Suppressing the head index $h$ and defining the generalized Householder transition matrix $\mathbf{A}_\tau = \alpha_\tau(\mathbf{I} - \beta_\tau \mathbf{k}_\tau \mathbf{k}_\tau^\top)$, each head's outgoing state evolves as:
+\begin{equation}
+    \mathbf{S}_\tau = \mathbf{A}_\tau \mathbf{S}_{\tau-1} + \beta_\tau \mathbf{k}_\tau \mathbf{v}_\tau^\top, \qquad \mathbf{S}_0 = \mathbf{S}_{\mathrm{in}}.
+    \label{eq:gdr_full}
+\end{equation}
+Because Eq.~\ref{eq:gdr_full} is affine in $\mathbf{S}_0$, the state decomposes into $\mathbf{S}_\tau(\mathbf{S}_{\mathrm{in}}, \mathbf{v}_{1:\tau}) = \mathbf{S}_\tau^{\mathrm{hom}}(\mathbf{S}_{\mathrm{in}}) + \mathbf{S}_\tau(\mathbf{0}, \mathbf{v}_{1:\tau})$, where the historical component sets $\mathbf{v}_\tau \equiv \mathbf{0}$:
+\begin{equation}
+    \mathbf{S}_\tau^{\mathrm{hom}} = \mathbf{A}_\tau \mathbf{S}_{\tau-1}^{\mathrm{hom}}, \qquad \mathbf{o}_{\tau,h}^{\mathrm{hist}} = (\mathbf{S}_{\tau,h}^{\mathrm{hom}})^\top \mathbf{q}_{\tau,h}.
+    \label{eq:gdr_hom}
+\end{equation}
+Equivalently, $\mathbf{o}_{\tau,h}^{\mathrm{hist}} = \mathbf{S}_{\mathrm{in},h}^\top (\mathbf{A}_{1,h}^\top \cdots \mathbf{A}_{\tau,h}^\top \mathbf{q}_{\tau,h})$, which can be viewed either as homogeneous filtering of incoming history or as a content-dependent Householder transformation of the read query before contracting with $\mathbf{S}_{\mathrm{in},h}$.
+We apply per-head damped RMS normalization $\mathrm{SoftRMS}(\mathbf{z}) = \tanh(\mathbf{w}) \odot \mathbf{z} / \sqrt{1 + \|\mathbf{z}\|_2^2 / d}$ ($d=64$), concatenate heads into $\mathbb{R}^{Hd}$, gate by $\mathbf{u}_\tau = \sigma(W_u \mathbf{x}_\tau + \mathbf{b}_u) \in (0,1)^{Hd}$, and project through bias-free $W_o \in \mathbb{R}^{d_{\mathrm{model}} \times Hd}$ with per-channel scale $\boldsymbol{\gamma}_\ell \in \mathbb{R}^{d_{\mathrm{model}}}$:
+\begin{equation}
+\begin{aligned}
+    \mathbf{Y}_\tau =\;& f_{\mathrm{attn}}(\mathbf{X})_\tau \\
+    &+ \boldsymbol{\gamma}_\ell \odot W_o\bigl(\mathrm{Concat}_h[\mathrm{SoftRMS}(\mathbf{o}_{\tau,h}^{\mathrm{hist}})] \odot \mathbf{u}_\tau\bigr).
+\end{aligned}
+    \label{eq:pure_hist_out}
+\end{equation}
+
+\begin{proposition}[Standalone Invariance and Zero-State Continuity]
+\label{prop:lipschitz}
+For any layer $\ell$ with unit keys $\|\mathbf{k}_{i,h}\|_2 = 1$, unit queries $\|\mathbf{q}_{\tau,h}\|_2 = 1$, decay $\alpha_{i,h} \in (0,1]$, and step $\beta_{i,h} \in [0, 2]$, holding chunk input $\mathbf{X}$ fixed:
+\begin{equation}
+\begin{aligned}
+    \|\mathbf{Y}_\tau - f_{\mathrm{attn}}(\mathbf{X})_\tau\|_2 \le\;& \|\mathrm{diag}(\boldsymbol{\gamma}_\ell) W_o\|_2 \\
+    &\times \sqrt{\sum_{h=1}^H \Bigl(\prod_{i=1}^\tau \alpha_{i,h}\Bigr)^2 \|\mathbf{S}_{\mathrm{in},h}\|_F^2}.
+\end{aligned}
+    \label{eq:lipschitz}
+\end{equation}
+In particular, $\mathbf{S}_{\mathrm{in}} = \mathbf{0}$ yields $\mathbf{Y} = f_{\mathrm{attn}}(\mathbf{X})$ identically even for nonzero $\boldsymbol{\gamma}_\ell$, and the per-layer residual vanishes at least linearly with $\|\mathbf{S}_{\mathrm{in}}\|_F$ (this bound applies per layer for fixed input $\mathbf{X}$ rather than across stacked layers).
+\end{proposition}
+\begin{proof}
+For unit $\mathbf{k}$ and $\beta \in [0,2]$, $\mathbf{I} - \beta \mathbf{k}\mathbf{k}^\top$ is symmetric with eigenvalues $1$ (multiplicity $d-1$) and $1 - \beta \in [-1,1]$, so $\|\mathbf{I} - \beta \mathbf{k}\mathbf{k}^\top\|_2 \le 1$.
+Applying $\|AB\|_F \le \|A\|_2 \|B\|_F$ yields $\|\mathbf{S}_{\tau,h}^{\mathrm{hom}}\|_F \le \bigl(\prod_{i=1}^\tau \alpha_{i,h}\bigr)\|\mathbf{S}_{\mathrm{in},h}\|_F$.
+Since $\|\mathbf{q}_{\tau,h}\|_2 = 1$, $\|\mathbf{o}_{\tau,h}^{\mathrm{hist}}\|_2 \le \|\mathbf{S}_{\tau,h}^{\mathrm{hom}}\|_F$.
+Because $|\tanh(w_j)| < 1$, $\sqrt{1 + \|\mathbf{z}\|_2^2/d} \ge 1$, and $u_{\tau,j} \in (0,1)$, $\|\mathrm{SoftRMS}(\mathbf{o}_{\tau,h}^{\mathrm{hist}})\|_2 \le \|\mathbf{o}_{\tau,h}^{\mathrm{hist}}\|_2$.
+Concatenating heads and applying $\mathrm{diag}(\boldsymbol{\gamma}_\ell) W_o$ yields Eq.~\ref{eq:lipschitz}.
+\end{proof}
+
+Numerically, explicit zero states match the unaugmented encoder to floating-point precision on both padded and mixed batches, and in strict FP32 across 10 random directions, incoming state perturbations of norm $\|\mathbf{S}_{\mathrm{in}}\|_F \in \{10^{-5}, 10^{-4}, 10^{-3}\}$ induce mean maximum embedding changes of $3.85{\times}10^{-8}$, $4.50{\times}10^{-8}$, and $1.13{\times}10^{-7}$ (max $1.34{\times}10^{-7}$), consistent with Proposition~\ref{prop:lipschitz}'s near-zero bound with no detectable jump discontinuity above FP32 numerical noise.
+In chunkwise WY parallel execution~\cite{yang2025gateddeltanet}, the unit lower triangular inverse factor $\mathbf{L}^{-1}$ depends only on $(\mathbf{k}, \alpha, \beta)$, so a fused block-WY scan can compute $\mathbf{S}_T$ and $\mathbf{o}^{\mathrm{hist}}$ using one factorization per block (the released reference modules invoke two separate scan calls for modularity).
+
+\subsection{State Attenuation from Rank-One Updates}
+
+For unit $\mathbf{k}_\tau$, the factor $\mathbf{I} - \beta_\tau \mathbf{k}_\tau \mathbf{k}_\tau^\top$ contracts or reflects components along $\mathbf{k}_\tau$ while preserving orthogonal subspaces, enabling key-addressed erasure.
+Even at $\alpha_\tau = 1$, repeated updates attenuate the homogeneous historical component: $\|\mathbf{S}^{\mathrm{hom}}\|_F^2$ changes by $-\beta(2-\beta)\|\mathbf{k}^\top \mathbf{S}^{\mathrm{hom}}\|_2^2$.
+Under a conditional isotropy assumption ($\mathbb{E}[\mathbf{k}\mathbf{k}^\top \mid \mathbf{S}, \beta] = \frac{1}{d}\mathbf{I}$), one step satisfies:
+\begin{equation}
+    \mathbb{E}\bigl[\|(\mathbf{I} - \beta \mathbf{k}\mathbf{k}^\top)\mathbf{S}\|_F^2 \,\big|\, \mathbf{S}, \beta\bigr] = \Bigl(1 - \frac{\beta(2 - \beta)}{d}\Bigr)\|\mathbf{S}\|_F^2.
+    \label{eq:erasure_decay}
+\end{equation}
+At initialization bias $b_\beta = -1$ ($\beta \approx 0.538$) and $d = 64$, this isotropic model gives an initial RMS half-life of 112.1 tokens before training (anisotropic learned keys can attenuate aligned subspaces faster while leaving orthogonal subspaces intact).
+To support long retention, Text HARE initializes two heads per layer with $b_\beta \in \{-3.9, -5.2\}$ and zero initial $W_\beta, W_g$ rows alongside initial scalar decay half-lives spanning 16 to 8,192 (local) and 32 to 16,384 (global) tokens; HARE-Omni extends this spectrum across all 8 heads ($b_\beta \in [-2.5, -7.0]$, initial scalar decay half-lives up to 65,536 local and 131,072 global tokens).
+
+\subsection{Text HARE, HARE-Omni, and Streaming Complexity}
+
+\textbf{Text HARE} wraps all 22 layers of a frozen Phase 1 mean-pooled distillation of GTE-ModernBERT-base~\cite{zhang2024mgte} (149.0M backbone parameters, $d_{\mathrm{model}} = 768$, 8 global and 14 local sliding window layers; Section~\ref{sec:setup}) with parallel $H = 8, d = 64$ SGPR branches (43.6M parameters) and a 128d Matryoshka token projection~\cite{kusupati2022matryoshka}, totaling 192.7M parameters.
+Persistent state occupies 2.78\,MiB at runtime (FP32 state plus BF16 boundary hidden state) or 1.41\,MiB serialized in BF16.
+Default pooling is unpadded mean pooling (optional residual salience pooler in Appendix Table~\ref{tab:app_salience}).
+
+\textbf{HARE-Omni} wraps all 24 layers (20 sliding window layers, radius 512; 4 global layers at $\{5, 11, 17, 23\}$) of stock frozen EmbeddingGemma 2~\cite{embeddinggemma2} (approximately 740M parameters, $d_{\mathrm{model}} = 512$, 768d output) with $H = 8, d = 64$ SGPR adapters (31.7M parameters, 60.6\,MiB BF16 checkpoint; 3.02\,MiB runtime / 1.52\,MiB BF16 serialized state).
+For two-event temporal queries comparing opposite orders (``$A$ followed by $B$'' vs.\ ``$B$ followed by $A$''), an optional two-layer BiGRU temporal query parser on Layer 0 token embeddings (Appendix~\ref{app:repro}) uses a learned chronology gate $g_{\mathrm{chron}} \in [0, 1]$, empirically deviating by at most $10^{-6}$ on tested single-event queries.
+
+\textbf{Complexity.}
+Under sequential append-only arrival of $N$ chunks of length $b$, HARE performs $N$ chunk passes ($O(N b^2)$ attention work, $O(1)$ persistent state), whereas re-encoding the expanding prefix requires $N(N+1)/2$ chunk passes and $O(N^3 b^2)$ cumulative attention FLOPs.
+Out-of-order arrivals cache one state per contiguous span, reusing left states on right extensions or merges (worst-case reverse arrival remains quadratic).
+Retained output embeddings occupy separate index storage (at 32,768 tokens in BF16: 192\,KiB for 256-token chunks, 8\,MiB for 128d token vectors, or 48\,MiB for 768d token vectors).
+
+\section{Training Data and Experimental Setup}
+\label{sec:setup}
+
+\textbf{Text HARE.}
+Phase 1 consists of adapting GTE-ModernBERT-base to produce mean-pooled representations on All-NLI and Natural Questions, distilling to the \texttt{[CLS]} representation of GTE-ModernBERT with cosine loss, as well as with MarginMSE and Matryoshka InfoNCE from Qwen3-Embedding-0.6B~\cite{zhang2025qwen3emb}.
+Text HARE's exact zero-state invariance holds with respect to this frozen 149.0M parameter Phase 1 backbone rather than the original \texttt{[CLS]} checkpoint.
+Phase 2 freezes this backbone and trains the 22 SGPR branches (and a 128-dimensional projection layer in the 500-step run) under two settings:
+(1)~\textbf{The publicly released streaming model (\nolinkurl{SixOpen/HARE}):} trained on spans up to 4,352 tokens from deduplicated Wikipedia and FineWeb-Edu for 500 steps; evaluated on interleaved document retrieval, 460-document streaming, single-issue SWE-bench, LongEmbed, BEIR (SciFact, NFCorpus), LoCo, and latency.
+(2)~\textbf{Associative curriculum:} trained for 290 steps (310 steps for the Joint SGPR variant, with Wikipedia and FineWeb-Edu added as a streaming loss beginning at step 180) on three seeds for ablation studies, with 6 distinct training templates, initial clauses in random order, 25\% of episodes unmodified, and training Wikipedia filler text; it is evaluated on disjoint sets of entities, services, cities, held-out Wikipedia filler text, unseen templates, and interleaved SWE-bench (Appendix~\ref{app:repro}).
+None of SWE-bench~\cite{jimenez2024swebench}, SummScreen~\cite{chen2022summscreen}, GovReport~\cite{huang2021govreport}, QASPER~\cite{dasigi2021qasper}, LongEmbed~\cite{zhu2024longembed}, LoCo~\cite{saad2024loco}, or our evaluated subsets of BEIR~\cite{thakur2021beir} (SciFact, NFCorpus) appear in the training set; a 10\% hash-partitioned Wikipedia split is held out for evaluation.
+
+\textbf{HARE-Omni.}
+All 24 SGPR adapters are trained on top of frozen EmbeddingGemma 2 for 320 BPTT steps (up to $K = 32$ intervening filler frames; 8,774 visual tokens). The training set consists of 11 disjoint classes from UCF101~\cite{soomro2012ucf101} and MUSIC Duet.
+All five classes in Kinetics-Mini~\cite{kay2017kinetics} (archery, bowling, flying kite, high jump, marching), 250 utterances from LibriSpeech~\cite{panayotov2015librispeech} (test-clean), and 400 clips from ESC-50~\cite{piczak2015esc50} (fold 5) are held out for evaluation.
+
+\textbf{Hardware and statistical protocol.}
+We measure GPU latency using synchronized CUDA events after warm-up (batch size 1, FP32 states) on Tesla T4 (FP16 attention with a Triton scan accumulating state in FP32) and RTX 3090 (BF16 scaled dot-product attention vs.\ an unfused 256-token PyTorch block-WY scan). Fixed comparisons over 400 interleaved documents pair distractors reciprocally; 95\% CIs and significance are computed by a 200-pair cluster bootstrap ($B=10{,}000$) and a two-sided paired sign-flip permutation test ($p=(r+1)/(B+1)$, minimum resolvable $p=0.0001$ when none of $B=10{,}000$ flips are as extreme as the observed statistic)~\cite{phipson2010perm}. For randomized interleaving and SWE-bench we use target-level paired bootstrap CIs and permutation tests (noting residual dependence from shared candidates and distractors). Episodes (TimeQA-Stream) or 4-stream families (cross-modal tasks) are bootstrapped accordingly, while binary paired accuracies report exact two-sided McNemar tests and discordant pair counts. Associative ablations report means and population standard deviations computed from exact per-seed integer counts across seeds 42, 137, and 2026. For multiclass video results, ties within $10^{-7}$ receive fractional credit.
+
+\section{Text Retrieval and State Tracking}
+
+\subsection{Associative State Tracking and Ablations}
+
+If only one document is to be identified from a stream, all chunks pertain to that one subject and can be safely averaged together. However, when multiple entities appear across the stream, or when existing associations are overwritten or swapped, simple averaging mixes old and new information. We test our models on 4 held-out suites using disjoint entities, services, and locations, unseen phrasing templates, randomized initial clause order, and held-out 256-token Wikipedia filler chunks:
+(1)~\textbf{Selective overwrite, 512 tok} ($N=80$): associate 2 entities in chunk 0; read 256 tokens of Wikipedia; overwrite 1 entity while leaving the other unchanged; read another 256 tokens of Wikipedia; query each of the 2 entities against 3 candidates (new, old, and a swapped-value distractor), requiring correct answers for both entities;
+(2)~\textbf{Selective overwrite, 2,048 tok} ($N=60$): as above, with 1,024 tokens of Wikipedia before and after overwriting 1 entity, exceeding 1K and 2K sliding windows;
+(3)~\textbf{Zero-shot 3-key overwrite} ($N=60$, 512 Wikipedia filler tokens): test 2-key models on a 3rd entity key, requiring all 3 entities to be correctly answered;
+and (4)~\textbf{Swapped role binding, 1,024 tok} ($N=60$; 240 pairwise flips): two streams with identical bags of words associate $(k_1 \to v_1, k_2 \to v_2)$ in one stream and $(k_1 \to v_2, k_2 \to v_1)$ in the other in separate chunks separated by 512 Wikipedia tokens plus 512 trailing tokens, querying both $k_1$ and $k_2$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_state_tracking.pdf}
+\caption{Associative state tracking and evolving entity streams. \textbf{(a)}~Three-seed ablations and trained controls on unseen entities, unseen phrasings, and held-out Wikipedia filler text (error bars: $\pm$1 pop.\ SD across seeds 42, 137, and 2026; ``Sup.\ recency cache'' is seed 42 only). A supervised LoRA with a 1K window drops to 2.2\% at 2K tokens, and the supervised recency cache reaches 96.7\% on non-mutating role swaps but only 5.0--28.8\% on multi-entity overwrite. \textbf{(b)}~120 held-out episodes of TimeQA-Stream Wikipedia biographies: under query-independent single-vector indexing and counterfactual update swaps (holding chunk 0 and candidates fixed), HARE-Unified achieves 65.0\% at 2K tokens (vs.\ 50.8\% for the matched supervised cache, $p=0.0060$) and 45.8\% on counterfactual flips (vs.\ 20.8\% for the matched cache, $p=9.25 \times 10^{-6}$).}
+\label{fig:state_tracking}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Controlled ablations and trained baselines across three seeds (42, 137, 2026; identical frozen Phase 1 backbone and 290-step curriculum) vs.\ untrained pooling, sliding windows, and similarity-selected chunk caches ($\sim$13.5\,KiB) on associative state tracking (\%). $\Delta_{10^{-4}}$: mean max embedding jump at $\|\mathbf{S}_{\mathrm{in}}\|_F = 10^{-4}$; bold marks best overall and best recurrent model per column in the 3-seed block. Bottom block: single-seed (seed 42) 450-step recency cache and 310-step joint checkpoints adding long-document streaming loss.}
+\label{tab:state_tracking}
+\scriptsize
+\setlength{\tabcolsep}{1.6pt}
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccccc@{}}
+\toprule
+Method & $\Delta_{10^{-4}}$ & Ov-512 & Ov-2K & 3-Key & Swap \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Untrained pooling, windows, and chunk caches (matched backbone)}} \\
+Stateless reset & -- & 7.5 & 1.7 & 1.7 & 0.0 \\
+First-chunk anchor (.50) & -- & 0.0 & 0.0 & 0.0 & 50.0 \\
+Chunk EMA ($\gamma{=}0.50$) & -- & 5.0 & 1.7 & 1.7 & 50.0 \\
+Chunk EMA ($\gamma{=}0.80$) & -- & 0.0 & 5.0 & 0.0 & 50.0 \\
+Running chunk mean & -- & 8.8 & 3.3 & 0.0 & 53.8 \\
+1K sliding window & -- & 2.5 & 5.0 & 3.3 & 50.0 \\
+2K sliding window & -- & 2.5 & 8.3 & 3.3 & 38.8 \\
+Sim.\ cache (soft) & -- & 13.8 & 15.0 & 8.3 & 97.5 \\
+Sim.\ cache (top-1) & -- & 30.0 & 36.7 & 20.0 & \textbf{100.0} \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Trained controls (3 seeds, 290 steps; mean $\pm$ pop.\ std)}} \\
+LoRA 1K window (sup.) & -- & \textbf{100.0}{\tiny$\pm$0.0} & 2.2{\tiny$\pm$2.1} & \textbf{100.0}{\tiny$\pm$0.0} & 70.0{\tiny$\pm$5.3} \\
+Vector state (67M) & ${<}10^{-4}$ & 2.5{\tiny$\pm$2.0} & 3.3{\tiny$\pm$1.4} & 1.7{\tiny$\pm$1.4} & 49.6{\tiny$\pm$0.6} \\
+Diag.\ decay (no Hh.) & ${<}10^{-4}$ & 7.5{\tiny$\pm$1.8} & 7.8{\tiny$\pm$3.4} & 2.8{\tiny$\pm$1.6} & 50.7{\tiny$\pm$0.4} \\
+Static $\mathbf{S}_{\mathrm{in}}^\top\mathbf{q}_\tau$ read & ${<}10^{-4}$ & 32.1{\tiny$\pm$12.3} & 23.3{\tiny$\pm$13.4} & 19.4{\tiny$\pm$9.1} & 66.1{\tiny$\pm$11.0} \\
+Full GDR + zero mask & $2.8{\times}10^{-2}$ & \textbf{55.8}{\tiny$\pm$6.6} & \textbf{46.1}{\tiny$\pm$1.6} & \textbf{31.7}{\tiny$\pm$5.4} & 72.4{\tiny$\pm$7.9} \\
+Norm-gated GDR & $4.4{\times}10^{-4}$ & \textbf{55.8}{\tiny$\pm$1.2} & 43.3{\tiny$\pm$7.2} & 29.4{\tiny$\pm$3.4} & 81.0{\tiny$\pm$5.3} \\
+\textbf{Householder SGPR} & ${<}10^{-4}$ & 51.7{\tiny$\pm$0.6} & 44.4{\tiny$\pm$4.8} & \textbf{31.7}{\tiny$\pm$4.9} & \textbf{83.8}{\tiny$\pm$2.8} \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Single-seed joint and recency-cache controls (seed 42)}} \\
+Sup.\ recency cache (450 steps) & -- & 28.8 & 18.3 & 5.0 & \textbf{96.7} \\
+\textbf{Joint SGPR} (310 steps) & ${<}10^{-4}$ & 52.5 & 33.3 & 41.7 & 82.9 \\
+Joint Norm-GDR (310 steps) & $5.5{\times}10^{-4}$ & 46.2 & 40.0 & 30.0 & 70.0 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:state_tracking} and Figure~\ref{fig:state_tracking}(a) compare the untrained baselines, the three-seed 290-step trained controls, and the single-seed recency-cache and joint controls (see Appendix Table~\ref{tab:app_raw_counts} for exact per-seed counts). Untrained 1K and 2K windows score 2.5--8.3\% on the overwrite tracks, due to the inability of mean-pooling over trailing Wikipedia chunks to isolate earlier associations without supervision. Caching previous chunks and combining the current chunk with its top-1 cosine match or soft attention over previous chunks achieves 97.5--100.0\% on Swap-1,024, since all keys are written once and never altered. However, it scores poorly (8.3--15.0\% soft, 20.0--36.7\% top-1) on the 3 selective overwrite tasks because both the stale initial chunk and the update chunk mention the queried key.
+Even a warm-started supervised recency cache (8-head cross-attention with relative age, per-age logit bias, and residual value refinement, trained for 450 steps on frozen chunk vectors; Appendix~\ref{app:repro}) reaches only 28.8\%, 18.3\%, and 5.0\% on Ov-512, Ov-2K, and 3-Key respectively, versus 96.7\% on non-mutating Swap-1,024. These tested chunk aggregators struggle to overwrite a single entity inside a shared initial chunk while leaving others intact.
+
+Using LoRA~\cite{hu2022lora} (rank 32) on all attention projections, a supervised 1K window scores 100.0\% when initial bindings stay in view (Ov-512 and 3-Key), but drops to 2.2\% on Ov-2K and 70.0\% on Swap-1,024 once chunk 0 falls out of view.
+Householder SGPR (256 tokens per chunk) holds 44.4\% on Ov-2K and 83.8\% on Swap-1,024.
+Recurrent controls include a vector-state adapter ($\mathbf{s}_{\ell,h} \in \mathbb{R}^d$, $66.8$M trainable parameters: more than the 43.6M in Householder SGPR, with a $64$-fold smaller recurrent state and $26.2$-fold smaller serialized BF16 state including boundary states). This scores 2.5\% on Ov-512 (below chance for 2 separate 3-way questions: 11.1\%) and 49.6\% on Swap-1,024.
+Replacing rank-1 Householder updates with diagonal scalar decay gives a similar drop: 7.5\% on Ov-512 and 50.7\% on Swap-1,024. Using a static $\mathbf{S}_{\mathrm{in}}^\top \mathbf{q}_\tau$ readout lowers accuracy by 12--21 points below Householder SGPR, with wide seed variance.
+Allowing current values into the readout with a hard zero mask (Full GDR + zero mask) introduces a jump discontinuity at zero ($\Delta_{10^{-4}} = 2.8{\times}10^{-2}$) and drops to 72.4\% on Swap-1,024. Gating the full GDR readout by the locally Lipschitz function $m_h(\mathbf{S}_{\mathrm{in},h}) = \tanh(\|\mathbf{S}_{\mathrm{in},h}\|_F)$ (\textbf{Norm-gated GDR}, continuous at zero though non-differentiable at $\mathbf{S}_{\mathrm{in},h} = \mathbf{0}$) eliminates this jump discontinuity ($\Delta_{10^{-4}} = 4.4{\times}10^{-4}$) and performs comparably to Householder SGPR after 290 steps of associative training (55.8\% vs.\ 51.7\% on Ov-512; 43.3\% vs.\ 44.4\% on Ov-2K; 29.4\% vs.\ 31.7\% on 3-Key; 81.0\% vs.\ 83.8\% on Swap-1,024).
+On single-seed 310-step joint associative and long-document training, Joint SGPR scores higher than Joint Norm-gated GDR on 3 of 4 tracks (52.5\% vs.\ 46.2\% on Ov-512; 41.7\% vs.\ 30.0\% on 3-Key; 82.9\% vs.\ 70.0\% on Swap-1,024; versus 33.3\% vs.\ 40.0\% on Ov-2K) while keeping small-state jump $\Delta_{10^{-4}}$ under $10^{-4}$.
+Homogeneous readout can thus be seen mainly as a structural simplification that avoids the norm gate and prevents current-chunk values from leaking alongside bidirectional attention; multi-seed joint runs would be needed to establish a systematic accuracy benefit over Norm-gated GDR.
+
+\subsection{Evolving Wikipedia Streams: TimeQA-Stream}
+\label{sec:timeqa}
+
+We construct \textbf{TimeQA-Stream} using the evolving biographies of TimeQA~\cite{chen2021timeqa} (892 training, 199 validation, 300 test biographies disjoint at entity level, each with 2 questions having distinct answers over 2 different context sentences; see Appendix~\ref{app:repro} for extraction and an example).
+Because some TimeQA questions span overlapping historical affiliations alongside strict replacements, we evaluate using a counterfactual update swap in addition to the normal setting.
+
+We have $N=120$ test episodes. Each episode introduces two entities $(e_1, e_2)$ in random order in chunk 0, followed by 2 or 4 unseen Wikipedia filler chunks (512 or 1,024 tokens), an update to one entity, and 2 or 4 trailing filler chunks (1K or 2K total filler). We consider:
+(1)~\emph{Index with a query-independent single vector}: a final 768d vector $\mathbf{e}_{\mathrm{stream}}$ is generated from a neutral closing summary mentioning both $e_1$ and $e_2$ (no query seen at index time). We compute joint top-1 accuracy over all 3 choices for both entities (\textbf{Ind.\ Jnt.}), as well as retrieval from a 120-stream corpus and from a 240-stream twin corpus of both counterfactual versions (\textbf{Twin-240}), reporting nDCG@10 $\times 100$;
+(2)~\emph{Counterfactual update swap} (\textbf{CF Flip}): all other information is kept the same (chunk 0, fillers, closing summary, candidate answers), while Stream A updates $e_1$ and Stream B updates $e_2$. We report the fraction of test cases where Stream A's $\mathbf{e}_{\mathrm{stream}}$ prefers $e_1$'s new value to its old and $e_2$'s old to its new, and Stream B flips both preferences; \textbf{All-4} additionally requires top-1 accuracy on all 4 questions;
+(3)~\emph{Query-forked readout} (\textbf{Q-Fork}): read out the final state or cache using each question independently.
+
+We continue training from Released HARE for 450 steps to obtain one unified checkpoint (\textbf{HARE-Unified}) on TimeQA-Stream and associative overwrite, alongside distilling from Released HARE and anchoring via $\mathcal{L}_{\mathrm{P2}}$ (Appendix~\ref{app:repro}).
+To separate capacity limits from training-horizon mismatch in bounded caches, we also evaluate a \textbf{Sup.\ matched cache}, trained across 1K and 2K fillers with continuous normalized age features strictly on the query-independent single vector task, as well as the original dual-objective \textbf{Sup.\ recency cache} (up to 1K filler with discrete ages).
+
+\begin{table}[t]
+\centering
+\caption{Results on TimeQA-Stream ($N=120$; \% accuracy, Twin-240 nDCG@10 $\times 100$). \textbf{Ind.\ Jnt.}: query-independent top-1 accuracy over both entities; \textbf{CF Flip}: fraction of pairs where Stream A prefers the new to old answer on $e_1$ and old to new on $e_2$, and Stream B flips both; \textbf{Twin-240}: 240-stream twin corpus retrieval; \textbf{Q-Fork}: top-1 accuracy using each query independently. HARE-Unified uses a single checkpoint across all columns.}
+\label{tab:timeqa_stream}
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}l rrr rrrr@{}}
+\toprule
+& \multicolumn{3}{c}{1K filler (4 distractors)} & \multicolumn{4}{c}{2K filler (8 distractors)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-8}
+Method & Ind.\ Jnt. & CF Flip & Q-Fork & Ind.\ Jnt. & CF Flip & Twin-240 & Q-Fork \\
+\midrule
+Stateless reset & 16.7 & 0.0 & 28.3 & 15.8 & 0.0 & 72.07 & 27.5 \\
+Running mean & 31.7 & 1.7 & 36.7 & 26.7 & 1.7 & 88.42 & 32.5 \\
+Sim.\ cache (top-1) & 7.5 & -- & 74.2 & 7.5 & -- & -- & \textbf{75.8} \\
+Sim.\ cache (soft) & 26.7 & 1.7 & 69.2 & 17.5 & 3.3 & 89.13 & 71.7 \\
+Rec.\ cache (.85 soft) & 45.0 & 15.0 & 53.3 & 31.7 & 4.2 & 84.78 & 47.5 \\
+Sup.\ recency cache & 48.3 & 20.8 & \textbf{83.3} & 14.2 & 0.0 & 86.57 & 62.5 \\
+Sup.\ matched cache & 51.7 & 20.8 & -- & 50.8 & 20.8 & 88.89 & -- \\
+\midrule
+Released HARE (0-shot) & 19.2 & -- & 29.2 & -- & -- & -- & -- \\
+\textbf{HARE-Unified} & \textbf{65.8} & \textbf{42.5} & 70.0 & \textbf{65.0} & \textbf{45.8} & \textbf{93.88} & 69.2 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:timeqa_stream} and Figure~\ref{fig:state_tracking}(b) compare the three evaluation settings (full bootstrap CIs and exact discordant counts in Appendix~\ref{app:repro}).
+When the query is available at readout time (\textbf{Q-Fork}), explicit caches lead at both horizons (83.3\% supervised cache at 1K, 75.8\% top-1 similarity cache at 2K vs.\ 70.0\% and 69.2\% for HARE-Unified) because the update chunk isolates a single entity.
+Under query-independent single-vector indexing, generic prefix distillation alone (\textbf{Released HARE}, 19.2\%) teaches additive topic carryover rather than selective overwrite; targeted update supervision (\textbf{HARE-Unified}, 65.8\%) substantially improves selective overwrite accuracy on natural biographies while shifting capacity away from the synthetic multi-key suite (22.5\% Ov-512, 30.0\% Ov-2K, 8.3\% 3-Key, 60.4\% Swap-1,024; Appendix Table~\ref{tab:app_matrix}).
+While the original discrete-age supervised cache degraded from 48.3\% (1K) to 14.2\% (2K), consistent with a mismatch between training and evaluation horizons, the continuous-age \textbf{Sup.\ matched cache} holds steady at 51.7\% (1K) and 50.8\% (2K), yet HARE-Unified still leads by +14.2 points unrounded at both horizons (65.8\% vs.\ 51.7\% at 1K, $p = 0.0076$; 65.0\% vs.\ 50.8\% at 2K, $p = 0.0060$; +33.3 over heuristic recency caching, $p = 1.1{\times}10^{-6}$).
+Under counterfactual update swaps holding chunk 0, entities, fillers, closing summary, and candidates fixed, heuristic caches rarely flip both entities (1.7--15.0\%) and the matched supervised cache stays at 20.8\% (0.0--1.7\% All-4), whereas HARE-Unified reaches \textbf{42.5\%} at 1K ($p = 6.9{\times}10^{-5}$) and \textbf{45.8\%} at 2K ($p = 9.25{\times}10^{-6}$; 38.3\% All-4).
+Part of this margin reflects chunk-0 entanglement and Stream A/B candidate asymmetry in the original protocol (where Stream B accuracy drops for both methods, especially the chunk cache), which we control directly below.
+On standard 120-way corpus retrieval (where entity identity alone lifts stateless reset to 89.1--89.9), HARE matches the supervised cache (94.35 vs.\ 94.35; soft cache 92.60, $p = 0.152$); once competing historical versions of the same entities share the index (\textbf{Twin-240}), HARE-Unified leads at \textbf{93.88} versus 88.89 for the matched cache ($p = 0.0062$), 89.13 for soft caching, and 72.07 for reset.
+
+\textbf{Relation-filtered subset and zero-reuse.}
+We filter the 300 held-out test entities down to 137 entities spanning sports team, public office, employer, education, political party, and leadership relations with relation-indicative evidence keywords (Appendix~\ref{app:repro}). The 2K margin increases to 18.3 points unrounded: HARE-Unified scores \textbf{64.2\%} vs.\ 49.2\% at 1K ($p=0.0079$) and \textbf{64.2\%} vs.\ 45.8\% at 2K ($p=0.00094$), leads counterfactual flips (45.8\% vs.\ 23.3\% at 1K, $p=9.8{\times}10^{-5}$; 38.3\% vs.\ 22.5\% at 2K, $p=0.0079$), and leads Twin-240 (87.04 vs.\ 81.54 at 2K, $p=0.0138$; reset 60.72).
+Partitioning these 137 entities into 68 strictly disjoint pairs with no entity reuse across episodes gives wider uncertainty (inconclusive at 2K) with consistent signs: 66.2\% vs.\ 47.1\% at 1K ($p=0.0106$, exact McNemar; CF Flip 41.2\% vs.\ 26.5\%, $p=0.0755$; All-4 33.8\% vs.\ 2.9\%) and 57.4\% vs.\ 48.5\% at 2K ($p=0.2632$; CF Flip 29.4\% vs.\ 22.1\%, $p=0.4049$; All-4 19.1\% vs.\ 2.9\%).
+When the new value of $e_1$ is replaced with a different value (same entity), HARE (82.5--86.7\%) and the matched cache (80.0--86.7\%) both show high rates of flipping, indicating that the main difficulty is preserving one binding while updating another inside one vector.
+
+\textbf{Symmetric separate-chunk, 2-layer self-attending, and full-history token-cache controls.}
+To avoid chunk-0 entanglement and Stream A/B asymmetry, we design a symmetric protocol with $e_1$ and $e_2$ each in their own initial chunk (order randomized), random closing summary order, and independent symmetric 3-way candidate pools ($N=120$ pairs spanning 163 and 162 unique entities at 1K and 2K, plus $N=68$ strictly entity-disjoint relation-filtered pairs with 136 unique entities and zero reuse).
+We compare zero-shot \textbf{HARE-Unified} (single checkpoint, never trained on separate initial chunks) and 3-seed 300-step symmetric-trained \textbf{HARE-Sym} (initialized from Released HARE; seeds 42, 137, 2026) against 3-seed cosine-warm-started supervised caches:
+(1)~a 1-layer cross-attention chunk cache (\textbf{Sup.\ chunk 1L}, 3.6M parameters),
+(2)~a 2-layer Transformer chunk cache with cache-to-cache self-attention before cross-attention readout (\textbf{Sup.\ chunk 2L-SA}, 17.8M parameters; update chunks can attend directly to stale initial chunks before readout), and
+(3)~a zero-eviction 2-layer self-attending 128d token cache (\textbf{Sup.\ 128d token 2L}, 2.4M parameters; \texttt{max\_tokens}=4,096, 100\% of non-pad tokens retained, 0 truncated streams; averaging 1,147 tokens / 286.8\,KiB at 1K and 2,171 tokens / 542.7\,KiB at 2K, within HARE's 1.41\,MiB state budget; Table~\ref{tab:timeqa_sym}).
+Splitting the initial chunks raises the supervised chunk caches to 47.2--53.7\% Mean and 20.0--27.4\% All-4, with little difference between HARE-Sym and the supervised chunk caches on symmetric Twin retrieval (84.6 vs.\ 84.5--85.5 on 240 streams at 2K; 98.7 vs.\ 98.0--99.5 on 136 streams on Disjoint-68).
+Adding 2-layer self-attention over chunks lifts 2K and Disjoint-68 accuracy (49.2\% vs.\ 47.2\% Mean at 2K; 53.7\% vs.\ 51.7\% on Disjoint-68), and cosine warm-starting lifts the token cache to 36.7--40.4\% Mean and 7.5--11.3\% CF.
+Both zero-shot HARE-Unified and 3-seed HARE-Sym beat all three supervised caches on Mean, CF, and All-4 across every seed and split. At 1K, HARE-Sym reaches \textbf{70.8$\pm$0.3\%} Mean A/B and \textbf{49.4$\pm$1.0\%} CF/All-4 vs.\ 49.7--50.7\% Mean and 24.2--24.4\% CF for the chunk caches (seed-42 paired Mean $p=0.0001$, exact McNemar CF $p=2.5{\times}10^{-8}$ vs.\ 2L-SA). At 2K, HARE-Sym reaches \textbf{69.4$\pm$1.9\%} Mean and \textbf{49.4$\pm$2.2\%} CF (48.9\% All-4) vs.\ 49.2$\pm$1.2\% Mean and 24.4$\pm$1.6\% CF for 2L-SA (seed-42 Mean $p=0.0001$, CF $p=9.3{\times}10^{-6}$), while zero-shot HARE-Unified reaches 67.1\% Mean / 45.0\% CF (Mean $p=0.0001$, CF $p=6.8{\times}10^{-4}$ vs.\ 2L-SA). On the 68 disjoint pairs at 2K (zero entity overlap), HARE-Sym (\textbf{67.7$\pm$1.0\%} Mean, \textbf{46.1$\pm$3.7\%} CF; seed-42 +14.7 Mean, $p=0.0033$; +20.6 CF, $p=0.0094$ vs.\ 2L-SA) and HARE-Unified (66.2\% Mean, 47.1\% CF; Mean $p=0.0141$, CF $p=0.0094$ vs.\ 2L-SA) remain well ahead of 2L-SA (53.7$\pm$0.6\% Mean, 27.9$\pm$2.1\% CF) and the 2L token cache (40.4$\pm$1.0\% Mean, 11.3$\pm$2.8\% CF; $p=0.0001$ Mean, $p=1.5{\times}10^{-5}$ CF).
+
+\begin{table}[t]
+\centering
+\caption{Three-seed symmetric separate-chunk TimeQA-Stream ($e_1, e_2$ in separate chunks, symmetric Stream A/B order and candidate pools; 3-seed means across seeds 42, 137, 2026, with population SDs reported in text; \% accuracy, Twin nDCG@10 $\times$ 100). \textbf{Sup.\ 128d token 2L} retains 100\% of non-pad tokens (0 truncated streams; 287--543\,KiB, within HARE's 1.41\,MiB budget).}
+\label{tab:timeqa_sym}
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}l rrr rrrr rr@{}}
+\toprule
+& \multicolumn{3}{c}{Sym.\ 1K ($N{=}120$)} & \multicolumn{4}{c}{Sym.\ 2K ($N{=}120$)} & \multicolumn{2}{c}{Disj.\ 2K (68)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-8}\cmidrule(lr){9-10}
+Method & Mean & CF & All-4 & Mean & CF & All-4 & Twin & Mean & CF \\
+\midrule
+Stateless reset & 22.5 & 0.0 & 0.0 & 20.8 & 0.0 & 0.0 & 65.2 & 24.3 & 0.0 \\
+Sim.\ cache (soft) & 38.8 & 5.8 & 5.8 & 38.8 & 7.5 & 7.5 & 78.8 & 36.8 & 5.9 \\
+Sup.\ 128d tok.\ 2L & 38.8 & 8.3 & 8.1 & 36.7 & 7.5 & 7.5 & 75.4 & 40.4 & 11.3 \\
+Sup.\ chunk 1L & 50.7 & 24.2 & 23.1 & 47.2 & 20.8 & 20.0 & \textbf{85.5} & 51.7 & 22.1 \\
+Sup.\ chunk 2L-SA & 49.7 & 24.4 & 23.6 & 49.2 & 24.4 & 23.3 & 84.5 & 53.7 & 27.9 \\
+\midrule
+HARE-Unified (0-sh) & 68.3 & 48.3 & 47.5 & 67.1 & 45.0 & 45.0 & 82.8 & 66.2 & \textbf{47.1} \\
+\textbf{HARE-Sym} (3-sd) & \textbf{70.8} & \textbf{49.4} & \textbf{49.4} & \textbf{69.4} & \textbf{49.4} & \textbf{48.9} & 84.6 & \textbf{67.7} & 46.1 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\textbf{Multi-seed variance and 4K--8K horizon extrapolation.}
+As an additional test of training variance and extrapolation up to 8K filler, we train 3 seeds (42, 137, 2026) of HARE-Unified (up to 512-token filler) and the continuous-age Sup.\ matched cache (up to 2K filler), evaluating both at 1K, 2K, 4K, and 8K on a fresh deterministic episode draw ($N=120$ pairs, distinct from Table~\ref{tab:timeqa_stream}; Appendix Table~\ref{tab:app_timeqa_3seed}). Across all four horizons, HARE-Unified outperforms Sup.\ matched cache on mean independent joint accuracy (58.1$\pm$2.4\% vs.\ 44.7$\pm$2.1\% at 1K; 59.7$\pm$5.3\% vs.\ 54.2$\pm$1.4\% at 2K; 61.4$\pm$5.1\% vs.\ 51.9$\pm$3.1\% at 4K; 56.4$\pm$6.6\% vs.\ 46.4$\pm$1.7\% at 8K), CF Flip (32.8--35.3\% at 1K--4K and 26.7\% at 8K vs.\ 19.2--25.8\%), All-4 (23.6--31.9\% vs.\ 0.6--3.1\%), and Twin-240 nDCG@10 (91.63--94.09 vs.\ 89.60--90.23), though with greater spread between seeds.
+
+\subsection{Interleaved Document Retrieval, SWE-bench, and Efficiency}
+
+We also evaluate retrieval from interleaved document streams when the target chunk lacks disambiguating local context. We generate 400 streams consisting of 100 Wiki Anaphora articles (whose target block contains no title keywords) and 100 documents each from SummScreenFD, GovReport, and QASPER at offset 2,048 tokens, under 2 schedules:
+\textbf{Protocol A (Fixed contiguous interruption).} Target document $T$ is interleaved with one distractor $D$ as $[D_0, T_0, D_1, T_1, T_2, D_2, D_3, D_4, D_5, T_{\mathrm{target}}]$, placing 1,024 tokens of $D$ directly before $T_{\mathrm{target}}$.
+\textbf{Protocol B (Randomized non-reciprocal multi-distractor).} Averaged across 3 seeds (1,200 streams total), each stream draws 2--3 distinct non-reciprocal distractor documents in addition to $T$, varies target block positions with 1--4 distractor chunks before $T_{\mathrm{target}}$, and is scored against all 100 targets.
+Results (Table~\ref{tab:natural_interleaved}) are reported for the 500-step Released HARE and HARE-Unified, as well as pooling and chunk-cache baselines.
+
+\begin{table}[t]
+\centering
+\caption{Interleaved document retrieval across 400 streams (nDCG@10 $\times$ 100; 256-token blocks). \textbf{Fix.} pools Protocol A across all four domains; \textbf{Rand.} averages Protocol B across three randomized non-reciprocal seeds (1,200 streams); \textbf{460D} reports stationary causal streaming (stationary pooling and Wiki-MidShift in Appendix Table~\ref{tab:app_cheap_baselines}); shuffled state uses Released HARE.}
+\label{tab:natural_interleaved}
+\footnotesize
+\setlength{\tabcolsep}{1.8pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+Method & Wiki & SSF & GovR & Qasp & Fix. & Rand. & 460D \\
+\midrule
+Stateless reset & 85.67 & 76.25 & 92.90 & 66.93 & 80.44 & 80.50 & 78.24 \\
+Shuffled state & 85.33 & 75.28 & 93.79 & 64.36 & 79.69 & 80.92 & 78.36 \\
+64-tok overlap & 84.60 & 75.93 & 92.53 & 64.59 & 79.41 & 77.52 & 80.88 \\
+Anchor (0.50) & 50.88 & 54.21 & 60.65 & 42.84 & 52.14 & 78.29 & -- \\
+EMA ($\gamma{=}0.50$) & 56.74 & 59.04 & 71.88 & 50.06 & 59.43 & 75.77 & -- \\
+EMA ($\gamma{=}0.80$) & 47.49 & 33.15 & 46.72 & 35.12 & 40.62 & 84.48 & -- \\
+Running mean & 56.18 & 40.54 & 55.57 & 48.27 & 50.14 & 90.21 & -- \\
+1K window & 48.01 & 46.68 & 57.83 & 36.35 & 47.22 & 62.74 & -- \\
+Sim.\ cache (top-1) & \textbf{91.07} & 87.59 & 97.95 & 88.84 & 91.36 & 91.55 & -- \\
+Sim.\ cache (top-2) & 90.93 & \textbf{91.26} & \textbf{98.32} & \textbf{90.74} & \textbf{92.81} & 92.78 & -- \\
+Sim.\ cache (soft) & 90.61 & 89.13 & \textbf{98.32} & 87.83 & 91.47 & \textbf{92.97} & -- \\
+\midrule
+Released HARE & 90.18 & 78.83 & 96.27 & 68.29 & 83.39 & 84.44 & \textbf{84.94} \\
+\textbf{HARE-Unified} & 90.45 & 77.50 & 96.24 & 69.85 & 83.51 & 84.37 & -- \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+With Protocol A, the released model scores 83.39 (vs.\ 79.69 shuffled), and HARE-Unified 83.51 (79.24 shuffled), both significantly above reset (80.44), shuffled state, 64-token overlap (79.41), and all pooling and 1K window baselines (40.6--59.4; all $p = 0.0001$, 200-pair cluster bootstrap CIs in Appendix~\ref{app:repro}). These results hold when omitting each query's reciprocal distractor, giving 83.65 vs.\ 80.53 (reset) and 73.52 (best pooling), $p = 0.0001$.
+Under Protocol B, carried state achieves 84.37--84.44 (79.84--80.92 shuffled), significantly better than reset (+3.9), shuffled (+3.5 to +4.5), overlap (+6.9), anchor, EMA 0.50, and 1K window ($p = 0.0001$), and comparable to EMA 0.80 (84.48, $p = 0.97$).
+Under Protocol B, where distractors are diluted across multiple documents with no state mutation, unweighted running averages reach 90.21, and similarity selection of past chunks ($\sim$13.5\,KiB) reaches 91.4--93.0 across both protocols, with top-2 reaching 92.81 on Protocol A and 92.78 on Protocol B.
+Chunk-based approaches tend to excel on static topics, while matrix-state approaches are more successful on single-vector tasks requiring updates to individual entities (Tables~\ref{tab:state_tracking}--\ref{tab:natural_interleaved}).
+
+\textbf{Unified checkpoint and SWE-bench carryover.}
+HARE-Unified also performs well on stationary 400-document retrieval, scoring 87.77 (80.44 reset). It reaches 75.22 on 120 interleaved 2-issue SWE-bench streams, 1.48 above 73.74 reset ($p = 0.233$, not significant), whereas Released HARE reaches 76.57 ($p = 0.005$ vs.\ reset), improving over 70.47 overlap and 14.3--41.3 pooling and window baselines.
+The checkpoint-by-task matrix across evaluated variants (including trade-offs between natural-stream distillation and synthetic multi-key capacity) and auxiliary LongEmbed, BEIR, and LoCo results appear in Appendix Tables~\ref{tab:app_hard_stream}--\ref{tab:app_longembed}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_streaming_latency.pdf}
+\caption{Streaming efficiency for 256-token blocks (batch size 1) relative to full-prefix re-encoding. \textbf{(a)}~HARE's per-turn latency remains near-constant regardless of total prefix length (RTX 3090 plots the measured 256-token reference turn of 181.9\,ms), whereas prefix replay latency increases rapidly on both T4 and RTX 3090. \textbf{(b)}~Peak GPU memory on RTX 3090 stays flat at 0.41\,GiB (reference turn) for incremental HARE, compared to 4.43\,GiB at 16K tokens for prefix replay.}
+\label{fig:streaming_latency}
+\end{figure*}
+
+\textbf{Latency and memory.}
+Figure~\ref{fig:streaming_latency} and Appendix Table~\ref{tab:app_latency} report latencies to process 256-token blocks relative to re-encoding the full prefix up to 16,384 tokens, using ModernBERT's RoPE extrapolation beyond its nominal 8,192-token limit for the 16K prefix-replay point.
+HARE's per-turn latency remains near-constant at 74.9--91.2\,ms/turn (with a Triton scan on T4) from 1K to 16K tokens (76.5\,ms at 16K), alongside an 181.9\,ms/turn reference with an unfused PyTorch block-WY scan on RTX 3090. In contrast, re-encoding the full prefix increases to 3,195\,ms on T4 and 572\,ms on RTX 3090 at 16K tokens.
+Cumulative encoding time for HARE crosses below prefix replay at 4K tokens on T4 (5.39\,s vs.\ 70.25\,s at 16K), and at 16K tokens with the unfused scan on RTX 3090, while peak GPU memory on RTX 3090 stays flat at 417\,MiB instead of growing to 4,534\,MiB.
+
+\section{Multimodal Retrieval Experiments}
+
+At zero incoming state, the reloaded 60.6\,MiB BF16 HARE-Omni adapter (31.73M adapter parameters; 62.1\,MiB when serialized together with the optional 0.83M-parameter query parser) matches frozen EmbeddingGemma 2 numerically across Kinetics-Mini video retrieval, LibriSpeech audio retrieval, and ESC-50 sound classification (Appendix Table~\ref{tab:app_omni_parity}).
+
+\subsection{Long-Horizon Visual Memory and 40-Frame Localization}
+\label{sec:omni_loc}
+
+Across 60 nested four-stream Kinetics-Mini families (i.e.\ shared start and end clips across $K \in \{3, 6, 16, 32\}$; 240 queries per horizon; 25.0\% chance level), with two paired streams sharing the same end clip and varying only in the starting clip separated by $K$ out-of-family frames, Figure~\ref{fig:video_memory}(a) shows that accuracy using the carried state grows steadily from 60.8\% ($K=3$) to 72.5\% ($K=16$) and 75.0\% ($K=32$) (reset 46.5\%; offline joint attention: 72.1\% at $K=3$, 68.8\% at $K=6$, and 64.2--67.1\% at $K=16, 32$). It is plausible that heads with faster decay rates discount distracting stimuli over short time scales, whereas others retain information about the initial clip, but this has not been investigated at the head level.
+
+In separate paired 60-family evaluations over identical sampled four-stream families, HARE-Omni reaches accuracy close to offline joint EmbeddingGemma 2 at $K=16$, within the model's documented 8,192-token training context (4,680 total tokens; 75.4\% vs.\ 78.8\%; 95\% CI $[-11.25, +5.00]$; $p=0.471$; reset 49.2\%, $p=0.0001$) and also at $K=32$, beyond this length (8,774 multi-image or 8,840 concatenated tokens; no truncation, as 262,144 positions are available; 75.8\% vs.\ 76.2\%; 95\% CI $[-8.33, +7.50]$; $p=1.0$; reset 47.7\%, $p=0.0001$; 8-frame window 43.1\%). These confidence intervals do not establish statistical equivalence; when not distinguishing the order of events, the accuracy of simply summing over all frames is 87.5--92.9\%.
+
+At $K=32$, the time taken to process each new frame to update the state is only 0.42\,s, compared to 13.9\,s to process all 34 frames simultaneously (cumulative 34-frame streaming time is roughly 14.3\,s). Accuracy drops to 46.7\% when the contents of the first frame are removed, and to 21.3\% when the state corresponding to this frame is swapped with the paired stream's state, indicating reliance on the carried state associated with the first frame. As $K$ increases from 0 to 32, the Frobenius norm of the incoming state increases from 114.2 to 238.9, whereas the norm of the difference between corresponding states of the two paired streams decreases from 96.3 to 7.9; thus the magnitude of the matrix state increases, yet useful information about the first frame appears recoverable at $K=32$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_video_memory.pdf}
+\caption{Visual memory and untrimmed localization on Kinetics-Mini. \textbf{(a)}~Accuracy of four-way retrieval over complete clips, with increasing $K$ out-of-family frames, on nested 60-family sets (240 queries per horizon). Confidence bands are 95\% bootstrap CIs. Comparisons with offline joint models on specific $K=16$ and $K=32$ families appear in Section~\ref{sec:omni_loc}. \textbf{(b)}~Accuracy of localizing event $B$ given event $A$ within 40 frames ($N=100$ streams per protocol; 10,322 tokens; 2.5\% chance). Permuting events within the stream removes many positional biases, particularly for the final-$B$ and slow EMA methods; HARE-Omni and stateless reset are less affected.}
+\label{fig:video_memory}
+\end{figure*}
+
+\textbf{Untrimmed 40-frame localization.}
+Taking the average over all frames yields 87.5--89.2\% accuracy on whole-clip retrieval (Figure~\ref{fig:video_memory}(a)), whereas localizing a specific event ($B$) completing another ($A$) within 40 frames (10,322 tokens; 2.5\% chance) breaks frame averaging. Table~\ref{tab:omni_loc} gives results (Hit@1) for various methods on 100 streams each, using the temporal query parser (other results appear in Appendix Table~\ref{tab:app_omni_aux}):
+(1)~\emph{Premature-$B$}: a decoy event $B$ always precedes $A \to B$; HARE-Omni reaches 62.0\% exact frame Hit@1 (vs.\ 54.0\% for stateless reset, $p=0.043$, 20.0\% running mean, and 10.0\% windowed); choosing the last $B$ present gives 89.0\%, and EMA with $\gamma=0.80$ gives 67.0\%, both exploiting true $B$'s fixed late position.
+(2)~\emph{Sym.\ Dual}: two pairs of events $A \to B_{\mathrm{true}}$ and $C \to B_{\mathrm{decoy}}$ are embedded randomly within the 40 frames (Figure~\ref{fig:video_memory}(b)). Knowledge of only event $B$ would allow $\sim$50\% accuracy; selecting last $B$ gives 43.0\% and slow EMA 29.0\%. HARE-Omni gives 51.0\% (vs.\ 32.0\% running mean, $p=0.005$; 29.0\% slow EMA and 8.0--19.0\% windowed methods, all $p<0.001$) with no significant difference from stateless reset (48.0\%; $p=0.56$) or EMA 0.80 (48.0\%; $p=0.68$).
+
+\begin{table}[t]
+\centering
+\caption{Results for untrimmed 40-frame localization on Kinetics-Mini (Hit@1 \%, $N=100$ streams per protocol; chance 2.5\%; with temporal query parser). Permuting episode order (\textbf{Sym.\ Dual}) removes positional shortcuts present on \textbf{Premature-$B$} streams.}
+\label{tab:omni_loc}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+Method & Premature-$B$ & Sym.\ Dual \\
+\midrule
+4-frame window mean & 10.0 & 8.0 \\
+12-frame window mean & 10.0 & 19.0 \\
+Running prefix frame mean & 20.0 & 32.0 \\
+Frame EMA ($\gamma{=}0.90$) & 61.0 & 29.0 \\
+Frame EMA ($\gamma{=}0.50$) & 57.0 & 47.0 \\
+Frame EMA ($\gamma{=}0.80$) & 67.0 & 48.0 \\
+Final-$B$ heuristic & \textbf{89.0} & 43.0 \\
+Stateless reset & 54.0 & 48.0 \\
+\midrule
+\textbf{HARE-Omni carried state} & 62.0 & \textbf{51.0} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Zero-Shot Cross-Modal State Transfer}
+
+Using the shared 24-layer backbone, a 1.52\,MiB BF16 state serialized from text input alone is sufficient to initialize a silent video stream without cross-modal retraining (paired 60-family evaluation across identically sampled Kinetics-Mini video clips; Table~\ref{tab:crossmodal}).
+Initializing the video stream from a matching text state across $K = 6$ intervening frames gives 59.58\% plain-query 4-way retrieval accuracy on Kinetics-Mini. This is significantly higher than video alone without the opening clip (48.12\%; $+11.46$, 95\% CI $[+7.50, +15.62]$, $p = 0.0001$), text alone (50.00\%; $+9.58$, 95\% CI $[+5.00, +14.17]$, $p = 0.0002$), or text states mismatched to the video (37.08\%; $+22.50$, $p = 0.0001$). Enabling the BiGRU query parser (\textbf{T$\to$V (p.)}) lowers zero-shot transfer accuracy to 50.83\%, plausibly reflecting its video-based training.
+When retaining the 1.5\,KiB BF16 text embedding until the video arrives is feasible, index-time 50/50 vector fusion ($\mathrm{norm}(\mathbf{e}_{\mathrm{text}} + \mathbf{e}_{\mathrm{video}})$) reaches 95.0--96.7\% (Table~\ref{tab:crossmodal}). Further controls are described in Appendix Table~\ref{tab:app_omni_aux}, including reversing event order, using increasing prefixes of \texttt{fMP4} H.264 streams, and detecting scene cuts.
+
+\begin{table}[t]
+\centering
+\caption{Zero-shot cross-modal state transfer from a serialized BF16 text state into silent Kinetics-Mini video streams (T$\to$V; paired $N=60$ families, 240 queries/$K$; chance 25.0\%). \textbf{Wrong}: mismatched text state; \textbf{T$\to$V (p.)}: with BiGRU query parser; \textbf{T$\to$V (plain)}: without parser (bold indicates best state-transfer column). \textbf{Late 50/50}: retained-vector late-fusion baseline averaging raw text and closing-frame embeddings.}
+\label{tab:crossmodal}
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+$K$ & Video & Wrong & Text & T$\to$V (p.) & T$\to$V (plain) & Late 50/50 \\
+\midrule
+$K = 0$ & 45.42 & 41.25 & 50.00 & 48.75 & \textbf{50.00} & 95.00 \\
+$K = 3$ & 47.50 & 40.83 & 50.00 & 53.75 & \textbf{56.67} & 96.67 \\
+$K = 6$ & 48.12 & 37.08 & 50.00 & 50.83 & \textbf{59.58} & 96.25 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{State Operations and Limitations}
+
+\textbf{Serialized state operations.}
+As Eq.~\ref{eq:gdr_hom} is linear in $\mathbf{S}_{\ell,h}$ before SoftRMS, per-stream state can be loaded and branched off directly, allowing us to test empirical methods to combine and attenuate states (Appendix~\ref{app:repro} contains all relevant algorithms; Appendix Table~\ref{tab:app_state_ops} contains corresponding evaluation results).
+Loading a 1.41\,MiB BF16 state to continue 100 samples from Wikipedia, with no prefix provided, preserves FP32 retrieval accuracy at 91.65 nDCG@10 (maximum output embedding deviation $1.5 \times 10^{-4}$). Resetting and loading a mismatched state give 84.88 and 84.55 respectively. Forking one 8,192-token SWE-bench state across 50 batched 256-token candidate patches takes 0.66\,s, whereas running each of these 50 instances sequentially from 8K tokens takes 36.5\,s (reflecting both state reuse and batching). Subspace merging of two states from Wikipedia samples achieves 89.16 nDCG@10, compared to 89.09 from simple element-wise averaging. Projecting out orthogonalized rank-16 key subspaces corresponding to Topic A from a combined state reduces Topic A's carried-state gain by 29.5\%, while preserving 99.0\% of Topic B's gain.
+
+\textbf{Relation to multi-vector and compact edge encoders.}
+Multi-vector late-interaction methods such as ColBERT and its descendants~\cite{khattab2020colbert,santhanam2022colbertv2} generally outperform single-vector compressors on tasks involving ranking of fine-grained information in a passage (see Appendix Table~\ref{tab:app_longembed}). Evaluating GTE-ModernColBERT-v1, using 512 tokens per chunk, on 32K LongEmbed gives 90.3 Real / 92.9 All at 8\,MiB per document, versus 81.3 / 82.6 for HARE's 128-dimensional Matryoshka token head.
+There exist systems capable of explicitly deleting and versioning documents using many vectors per document, but static immutable MaxSim over raw chunk token vectors still retains chunks containing facts superseded by later updates. Furthermore, stateless encoders cannot contextualize newly arriving chunks from earlier prefix spans without re-encoding. As discussed above, SGPR leaves any frozen bidirectional backbone unchanged at $\mathbf{S}_{\mathrm{in}} = \mathbf{0}$, and so can be used in combination with multi-vector or compact edge encoders. One must factor in the additional model size (about 29\% larger than GTE-ModernBERT-base) and the per-stream state size (1.41\,MiB vs.\ 13.5--36\,KiB for short-horizon chunk caches; edge measurements remain future work).
+
+\textbf{Operating regimes and limitations.}
+It is clear from our results that, if no information present earlier in the sequence needs to be changed or updated, one can expect strong performance using simple approaches. Cosine similarity over recent chunks (13.5\,KiB over 9 chunks) gives strong performance on static multi-topic interleaved documents (91.4--93.0, versus 83.5--84.4 for HARE). Summing outputs over all time steps gives strong performance on order-agnostic video retrieval with constant memory overhead (87.5--92.9\% at $O(1)$ memory). Combining text and video vectors equally at index time (50/50) is very effective for cross-modal retrieval, provided one can afford to retain the 1.5\,KiB text vector. Similarly, stateless multi-vector MaxSim gives strong performance on static 32K LongEmbed documents.
+If, on the other hand, facts need to be updated, or there are long interruptions beyond a local attention window, recurrent state is useful at a higher persistent memory cost (1.41\,MiB), for instance when facts for multiple entities must be updated inside a single query-independent vector over a long horizon. Separating the two initial entities into distinct chunks yielded no statistically detectable difference in symmetric Twin-240 retrieval between HARE and the supervised chunk cache.
+
+Some caveats:
+First, single-checkpoint joint training still balances natural-document distillation against high-capacity synthetic multi-key tracking (Appendix Table~\ref{tab:app_matrix}).
+Second, our unfused PyTorch block-WY scan is slower than FlashAttention prefix replay on an RTX 3090 at short horizons, roughly matching cumulative latency at 16K tokens (4K tokens on T4 with Triton). Further speedups would likely be possible with fused CUDA or Triton kernels on newer architectures.
+Third, our current implementation of HARE-Omni was trained for additive clip carryover rather than selective overwriting; selective updates would need to be developed for multimodal streams, and our 3-point gain over resetting on symmetric 40-frame localization sits within sampling noise.
+Lastly, serialized \texttt{.hare} states omit raw tokens for storage efficiency rather than privacy. We make no guarantees about the inability to reconstruct them, nor do we claim that projecting out a linear subspace is ``deletion'' in any cryptographic sense.
+
+\section{Conclusion}
+
+We have introduced State-Gated Parallel Recurrence (SGPR), a parallel recurrent mechanism that provides any frozen encoder with a fixed amount of recurrent matrix memory while leaving the encoder unchanged when the incoming state is zero.
+For a variety of tasks involving associative state tracking, updating facts, interleaving, and paired video streams, we find that chunk caches and running sums generally work best if previous facts remain constant; once a fact needs to be updated inside a query-independent embedding while others are left unchanged over long spans, in-encoder Householder memory outperforms them.
+
+Since the memory has fixed size and can be serialized directly, it is well suited to many streaming scenarios where it would be desirable, yet infeasible, to re-process all previous data: for example, analyzing successive portions of a video or a growing body of source code, branching many different sets of patches from a base code state, or remembering screen and task state during extended interactions with coding or desktop applications.
+Faster, fused implementations on recent GPUs using block-WY formulations, selective overwriting across different modalities, and efficient compression of the recurrent states to support large numbers of concurrent streams are all promising areas for future work.
+
+{\scriptsize
+\begin{thebibliography}{42}
+\setlength{\itemsep}{-1.8pt}
+\setlength{\parskip}{0pt}
+
+\bibitem{bick2024mohawk}
+A.~Bick, K.~Y.~Li, E.~P.~Xing, J.~Z.~Kolter, and A.~Gu.
+Transformers to SSMs: Distilling quadratic knowledge to subquadratic models.
+In \textit{Proc.\ NeurIPS}, 2024.
+
+\bibitem{bulatov2022rmt}
+A.~Bulatov, Y.~Kuratov, and M.~S.~Burtsev.
+Recurrent memory transformer.
+In \textit{Proc.\ NeurIPS}, 2022.
+
+\bibitem{bulatov2024beyond}
+A.~Bulatov, Y.~Kuratov, Y.~Kapushev, and M.~S.~Burtsev.
+Beyond attention: Breaking the limits of transformer context length with recurrent memory.
+In \textit{Proc.\ AAAI}, pp.~17700--17708, 2024.
+
+\bibitem{chen2024bgem3}
+J.~Chen, S.~Xiao, P.~Zhang, K.~Luo, D.~Lian, and Z.~Liu.
+M3-Embedding: Multi-linguality, multi-functionality, multi-granularity text embeddings through self-knowledge distillation.
+\textit{arXiv preprint arXiv:2402.03216}, 2024.
+
+\bibitem{chen2022summscreen}
+M.~Chen, Z.~Chu, S.~Wiseman, and K.~Gimpel.
+SummScreen: A dataset for abstractive screenplay summarization.
+In \textit{Proc.\ ACL}, 2022.
+
+\bibitem{chen2021timeqa}
+W.~Chen, X.~Wang, and W.~Y.~Wang.
+A dataset for answering time-sensitive questions.
+In \textit{Proc.\ NeurIPS (Datasets and Benchmarks)}, 2021.
+
+\bibitem{dasigi2021qasper}
+P.~Dasigi, K.~Lo, I.~Beltagy, A.~Cohan, N.~A.~Smith, and M.~Gardner.
+A dataset of information-seeking questions and answers anchored in research papers.
+In \textit{Proc.\ NAACL}, 2021.
+
+\bibitem{dong2025hymba}
+X.~Dong et al.
+Hymba: A hybrid-head architecture for small language models.
+In \textit{Proc.\ ICLR}, 2025.
+
+\bibitem{grazzi2025negative}
+R.~Grazzi, J.~Siems, A.~Zela, J.~K.~H.~Franke, F.~Hutter, and M.~Pontil.
+Unlocking state-tracking in linear RNNs through negative eigenvalues.
+In \textit{Proc.\ ICLR}, 2025.
+
+\bibitem{gu2024mamba}
+A.~Gu and T.~Dao.
+Mamba: Linear-time sequence modeling with selective state spaces.
+In \textit{Proc.\ COLM}, 2024.
+
+\bibitem{gunther2024late}
+M.~G\"{u}nther, I.~Mohr, D.~J.~Williams, B.~Wang, and H.~Xiao.
+Late chunking: Contextual chunk embeddings using long-context embedding models.
+\textit{arXiv preprint arXiv:2409.04701}, 2024.
+
+\bibitem{hu2022lora}
+E.~J.~Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen.
+LoRA: Low-rank adaptation of large language models.
+In \textit{Proc.\ ICLR}, 2022.
+
+\bibitem{huang2021govreport}
+L.~Huang, S.~Cao, N.~Parulian, H.~Ji, and L.~Wang.
+Efficient attentions for long document summarization.
+In \textit{Proc.\ NAACL}, 2021.
+
+\bibitem{hutchins2022block}
+D.~Hutchins, I.~Schlag, Y.~Wu, E.~Dyer, and B.~Neyshabur.
+Block-recurrent transformers.
+In \textit{Proc.\ NeurIPS}, 2022.
+
+\bibitem{jimenez2024swebench}
+C.~E.~Jimenez, J.~Yang, A.~Wettig, S.~Yao, K.~Pei, O.~Press, and K.~R.~Narasimhan.
+SWE-bench: Can language models resolve real-world GitHub issues?
+In \textit{Proc.\ ICLR}, 2024.
+
+\bibitem{karpukhin2020dense}
+V.~Karpukhin, B.~Oguz, S.~Min, P.~Lewis, L.~Wu, S.~Edunov, D.~Chen, and W.-t.~Yih.
+Dense passage retrieval for open-domain question answering.
+In \textit{Proc.\ EMNLP}, pp.~6769--6781, 2020.
+
+\bibitem{kay2017kinetics}
+W.~Kay et al.
+The Kinetics human action video dataset.
+\textit{arXiv preprint arXiv:1705.06950}, 2017.
+
+\bibitem{khattab2020colbert}
+O.~Khattab and M.~Zaharia.
+ColBERT: Efficient and effective passage search via contextualized late interaction over BERT.
+In \textit{Proc.\ SIGIR}, pp.~39--48, 2020.
+
+\bibitem{kusupati2022matryoshka}
+A.~Kusupati et al.
+Matryoshka representation learning.
+In \textit{Proc.\ NeurIPS}, pp.~30233--30249, 2022.
+
+\bibitem{morris2025cde}
+J.~X.~Morris and A.~M.~Rush.
+Contextual document embeddings.
+In \textit{Proc.\ ICLR}, 2025.
+
+\bibitem{munkhdalai2024infini}
+T.~Munkhdalai, M.~Faruqui, and S.~Gopal.
+Leave no context behind: Efficient infinite context transformers with Infini-attention.
+\textit{arXiv preprint arXiv:2404.07143}, 2024.
+
+\bibitem{panayotov2015librispeech}
+V.~Panayotov, G.~Chen, D.~Povey, and S.~Khudanpur.
+LibriSpeech: An ASR corpus based on public domain audio books.
+In \textit{Proc.\ ICASSP}, pp.~5206--5210, 2015.
+
+\bibitem{peng2023rwkv}
+B.~Peng et al.
+RWKV: Reinventing RNNs for the transformer era.
+In \textit{Findings of EMNLP}, pp.~14048--14077, 2023.
+
+\bibitem{peng2025rwkv7}
+B.~Peng et al.
+RWKV-7 ``Goose'' with expressive dynamic state evolution.
+\textit{arXiv preprint arXiv:2503.14456}, 2025.
+
+\bibitem{phipson2010perm}
+B.~Phipson and G.~K.~Smyth.
+Permutation P-values should never be zero: Calculating exact P-values when permutations are randomly drawn.
+\textit{Stat.\ Appl.\ Genet.\ Mol.\ Biol.}, 9(1), 2010.
+
+\bibitem{piczak2015esc50}
+K.~J.~Piczak.
+ESC: Dataset for environmental sound classification.
+In \textit{Proc.\ ACM MM}, pp.~1015--1018, 2015.
+
+\bibitem{reimers2019sentence}
+N.~Reimers and I.~Gurevych.
+Sentence-BERT: Sentence embeddings using Siamese BERT-networks.
+In \textit{Proc.\ EMNLP-IJCNLP}, pp.~3982--3992, 2019.
+
+\bibitem{rodionov2024armt}
+I.~Rodkin, Y.~Kuratov, A.~Bulatov, and M.~S.~Burtsev.
+Associative recurrent memory transformer.
+\textit{arXiv preprint arXiv:2407.04841}, 2024.
+
+\bibitem{saad2024loco}
+J.~Saad-Falcon, D.~Y.~Fu, S.~Arora, N.~Guha, and C.~R\'{e}.
+Benchmarking and building long-context retrieval models with LoCo and M2-BERT.
+In \textit{Proc.\ ICML}, 2024.
+
+\bibitem{santhanam2022colbertv2}
+K.~Santhanam, O.~Khattab, J.~Saad-Falcon, C.~Potts, and M.~Zaharia.
+ColBERTv2: Effective and efficient retrieval via lightweight late interaction.
+In \textit{Proc.\ NAACL}, pp.~3715--3734, 2022.
+
+\bibitem{embeddinggemma2}
+H.~Schechter Vera et al.
+EmbeddingGemma 2: Unified and efficient multimodal representations.
+\textit{arXiv preprint arXiv:2610.37364}, 2026.
+
+\bibitem{schlag2021linear}
+I.~Schlag, K.~Irie, and J.~Schmidhuber.
+Linear transformers are secretly fast weight programmers.
+In \textit{Proc.\ ICML}, pp.~9355--9366, 2021.
+
+\bibitem{siems2025deltaproduct}
+J.~Siems, T.~Carstensen, A.~Zela, F.~Hutter, M.~Pontil, and R.~Grazzi.
+DeltaProduct: Improving state-tracking in linear RNNs via Householder products.
+In \textit{Proc.\ ICML}, 2025.
+
+\bibitem{soomro2012ucf101}
+K.~Soomro, A.~R.~Zamir, and M.~Shah.
+UCF101: A dataset of 101 human actions classes from videos in the wild.
+\textit{arXiv preprint arXiv:1212.0402}, 2012.
+
+\bibitem{thakur2021beir}
+N.~Thakur, N.~Reimers, A.~R\"{u}ckl\'{e}, A.~Srivastava, and I.~Gurevych.
+BEIR: A heterogeneous benchmark for zero-shot evaluation of information retrieval models.
+In \textit{Proc.\ NeurIPS (Datasets and Benchmarks)}, 2021.
+
+\bibitem{warner2025modernbert}
+B.~Warner et al.
+Smarter, better, faster, longer: A modern bidirectional encoder for fast, memory efficient, and long context finetuning and inference.
+In \textit{Proc.\ ACL}, pp.~2526--2547, 2025.
+
+\bibitem{wu2022memorizing}
+Y.~Wu, M.~N.~Rabe, D.~Hutchins, and C.~Szegedy.
+Memorizing transformers.
+In \textit{Proc.\ ICLR}, 2022.
+
+\bibitem{yang2024deltanet}
+S.~Yang, B.~Wang, Y.~Zhang, Y.~Shen, and Y.~Kim.
+Parallelizing linear transformers with the delta rule over sequence length.
+In \textit{Proc.\ NeurIPS}, 2024.
+
+\bibitem{yang2025gateddeltanet}
+S.~Yang, J.~Kautz, and A.~Hatamizadeh.
+Gated Delta Networks: Improving Mamba2 with delta rule.
+In \textit{Proc.\ ICLR}, 2025.
+
+\bibitem{zhang2024mgte}
+X.~Zhang et al.
+mGTE: Generalized long-context text representation and reranking models for multilingual text retrieval.
+In \textit{Proc.\ EMNLP (Industry Track)}, pp.~1393--1412, 2024.
+
+\bibitem{zhang2025qwen3emb}
+Y.~Zhang et al.
+Qwen3 Embedding: Advancing text embedding and reranking through foundation models.
+\textit{arXiv preprint arXiv:2506.05176}, 2025.
+
+\bibitem{zhu2024longembed}
+D.~Zhu, L.~Wang, N.~Yang, Y.~Song, W.~Wu, F.~Wei, and S.~Li.
+LongEmbed: Extending embedding models for long context retrieval.
+In \textit{Proc.\ EMNLP}, pp.~802--816, 2024.
+
+\end{thebibliography}
+}
+
+\clearpage
+\appendix
+
+\section{Extended Experimental Tables}
+
+\begin{table}[htbp]
+\centering
+\caption{Exact per-seed raw counts for all seven three-seed trained controls, with pooled totals for SGPR and Norm-gated GDR (seeds 42/137/2026; Ov-512: $N{=}80$; Ov-2K and 3-Key: $N{=}60$; Swap-1,024: $N{=}240$ pairwise flips; population SD in Table~\ref{tab:state_tracking}).}
+\label{tab:app_raw_counts}
+\scriptsize
+\setlength{\tabcolsep}{1.4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccccc@{}}
+\toprule
+Variant & $\Delta_{10^{-4}}$ & Ov-512 & Ov-2K & 3-Key & Swap \\
+\midrule
+SGPR (3 seeds) & ${<}10^{-4}$ & 41/42/41 & 30/27/23 & 23/16/18 & 194/199/210 \\
+SGPR pooled & ${<}10^{-4}$ & 124/240 & 80/180 & 57/180 & 603/720 \\
+\midrule
+Norm-GDR (3 seeds) & $4.4{\times}10^{-4}$ & 44/46/44 & 30/28/20 & 15/18/20 & 196/209/178 \\
+Norm-GDR pooled & $4.4{\times}10^{-4}$ & 134/240 & 78/180 & 53/180 & 583/720 \\
+\midrule
+Full GDR + mask & $2.8{\times}10^{-2}$ & 38/45/51 & 27/27/29 & 19/15/23 & 148/193/180 \\
+Static readout & ${<}10^{-4}$ & 12/35/30 & 3/17/22 & 4/15/16 & 123/167/186 \\
+Diag.\ decay & ${<}10^{-4}$ & 5/8/5 & 5/7/2 & 1/3/1 & 123/121/121 \\
+Vector state & ${<}10^{-4}$ & 4/0/2 & 3/1/2 & 1/2/0 & 118/121/118 \\
+LoRA 1K win. & -- & 80/80/80 & 3/1/0 & 60/60/60 & 179/150/175 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Three-seed TimeQA-Stream horizon extrapolation from 1K to 8K filler (seeds 42, 137, 2026; mean $\pm$ pop.\ SD over $N{=}120$ held-out pairs on a fresh 1K--8K episode/filler draw distinct from Table~\ref{tab:timeqa_stream}; HARE-Unified trained up to 512-token filler, Sup.\ matched cache trained up to 2K filler). \textbf{All-4} requires all four counterfactual entity queries in Streams A and B to succeed simultaneously.}
+\label{tab:app_timeqa_3seed}
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Filler & Method & Ind.\ Jnt. & CF Flip & All-4 & Twin-240 \\
+\midrule
+1K & Sup.\ matched cache & 44.7{\tiny$\pm$2.1} & 20.8{\tiny$\pm$4.5} & 0.6{\tiny$\pm$0.4} & 89.82{\tiny$\pm$1.07} \\
+1K & \textbf{HARE-Unified} & \textbf{58.1}{\tiny$\pm$2.4} & \textbf{32.8}{\tiny$\pm$0.8} & \textbf{28.3}{\tiny$\pm$3.0} & \textbf{91.63}{\tiny$\pm$0.69} \\
+\midrule
+2K & Sup.\ matched cache & 54.2{\tiny$\pm$1.4} & 25.8{\tiny$\pm$0.7} & 2.2{\tiny$\pm$0.8} & 89.99{\tiny$\pm$0.55} \\
+2K & \textbf{HARE-Unified} & \textbf{59.7}{\tiny$\pm$5.3} & \textbf{34.7}{\tiny$\pm$5.5} & \textbf{30.0}{\tiny$\pm$3.6} & \textbf{93.49}{\tiny$\pm$0.26} \\
+\midrule
+4K & Sup.\ matched cache & 51.9{\tiny$\pm$3.1} & 22.5{\tiny$\pm$2.7} & 3.1{\tiny$\pm$0.8} & 90.23{\tiny$\pm$0.41} \\
+4K & \textbf{HARE-Unified} & \textbf{61.4}{\tiny$\pm$5.1} & \textbf{35.3}{\tiny$\pm$5.9} & \textbf{31.9}{\tiny$\pm$5.5} & \textbf{94.09}{\tiny$\pm$0.05} \\
+\midrule
+8K & Sup.\ matched cache & 46.4{\tiny$\pm$1.7} & 19.2{\tiny$\pm$1.8} & 1.7{\tiny$\pm$0.0} & 89.60{\tiny$\pm$0.49} \\
+8K & \textbf{HARE-Unified} & \textbf{56.4}{\tiny$\pm$6.6} & \textbf{26.7}{\tiny$\pm$8.5} & \textbf{23.6}{\tiny$\pm$6.8} & \textbf{92.33}{\tiny$\pm$0.30} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Cross-chunk causal streaming retrieval across 460 long documents (nDCG@10 $\times$ 100; 256-token chunks with boundary tokens, single-vector budget). HARE 14-layer attaches SGPR only to the 14 local sliding-window layers; Avg is the unweighted 4-domain macro-average, and $\Delta$4K averages SummScreenFD, GovReport, and QASPER at 4,096-token separation.}
+\label{tab:app_hard_stream}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Method & Wiki & SSF & GovR & Qasp & Avg & $\Delta$4K \\
+\midrule
+GTE 64-tok overlap & 82.51 & 66.22 & 91.88 & 70.36 & 77.74 & -- \\
+HARE state reset & 84.85 & 69.47 & 93.09 & 65.55 & 78.24 & 70.59 \\
+HARE shuffled state & 84.54 & 69.20 & 93.70 & 66.01 & 78.36 & 70.72 \\
+HARE 64-tok overlap & 86.72 & 72.21 & 94.14 & 70.43 & 80.88 & 73.46 \\
+HARE 14-layer (abl.) & 88.28 & 73.09 & 94.32 & 68.18 & 80.97 & 73.79 \\
+HARE carried (mean) & 91.52 & 78.05 & \textbf{95.90} & 74.27 & 84.94 & \textbf{79.27} \\
+HARE carried (sal.) & \textbf{92.15} & \textbf{78.48} & 95.54 & \textbf{74.41} & \textbf{85.15} & 79.23 \\
+\midrule
+GTE offline late & 86.44 & 72.34 & 95.89 & 68.20 & 80.72 & -- \\
+HARE offline late & 94.00 & 96.80 & 98.82 & 90.58 & 95.05 & 93.85 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Stationary single-document comparison against output-space pooling and wider sliding windows (nDCG@10 $\times$ 100; raw 256-token blocks without boundary tokens, accounting for the +1.8 offset vs.\ Table~\ref{tab:app_hard_stream}). \textbf{SSF 8K}: SummScreenFD at $\Delta=8{,}192$ ($N=80$, 2$\times$ training horizon); \textbf{MidSh.}: Wiki-MidShift (100 two-article topic shifts).}
+\label{tab:app_cheap_baselines}
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Method & Tok/turn & Avg460 & $\Delta$4K & SSF 8K & MidSh. \\
+\midrule
+Stateless reset & 256 & 80.29 & 72.94 & 69.21 & 85.67 \\
+64-tok overlap & 320 & 82.65 & 75.18 & 74.13 & 87.22 \\
+First-chunk anchor (.30) & 256 & 90.19 & 86.32 & 79.81 & 81.10 \\
+First-chunk anchor (.50) & 256 & 92.16 & 89.92 & 80.81 & 50.88 \\
+Running chunk mean & 256 & \textbf{95.56} & \textbf{97.74} & \textbf{99.08} & 82.96 \\
+Chunk EMA ($\gamma{=}0.80$) & 256 & 94.14 & 94.37 & 95.68 & 83.30 \\
+Chunk EMA ($\gamma{=}0.50$) & 256 & 91.24 & 85.05 & 84.32 & 94.20 \\
+1K sliding window & 1,024 & 92.75 & 87.83 & 86.67 & 94.65 \\
+2K sliding window & 2,048 & 94.37 & 91.46 & 91.64 & \textbf{94.67} \\
+\midrule
+HARE carried state & 256 & 86.75 & 81.25 & 80.12 & 91.84 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\caption{Checkpoint-by-task matrix across Text HARE variants and chunk-cache controls (associative and TimeQA-2K independent single-vector columns in \%; retrieval columns in nDCG@10 $\times$ 100; empty cells denote untested combinations; bold marks column maxima). Released HARE is the 500-step streaming checkpoint; HARE-Unified trains 450 steps from Released HARE with block distillation ($\lambda_{\mathrm{dist}}=3.0$); HARE-Unified (light dist.) trains 240 steps from Joint SGPR with lighter distillation ($\lambda_{\mathrm{dist}}=0.75$); Associative SGPR/Norm-GDR are 290-step 3-seed means; Joint SGPR/Norm-GDR are 310-step seed-42 checkpoints. Stationary column pools the four raw-block benchmarks without boundary tokens (400 docs; Stateless reset: 80.44); $^\dagger$Released HARE entry is its stationary 460-document raw-block average.}
+\label{tab:app_matrix}
+\small
+\setlength{\tabcolsep}{3.4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l r rrrr r rrrr@{}}
+\toprule
+Checkpoint & $\Delta_{10^{-4}}$ & Ov-512 & Ov-2K & 3-Key & Swap & TQA-2K & Int.-A & Int.-B & Stat. & SWE-Int. \\
+\midrule
+Stateless reset (Phase 1) & -- & 7.5 & 1.7 & 1.7 & 0.0 & 15.8 & 80.44 & 80.50 & 80.44 & 73.74 \\
+Sim.\ cache (soft, 13.5\,KiB) & -- & 13.8 & 15.0 & 8.3 & \textbf{97.5} & 17.5 & \textbf{91.47} & \textbf{92.97} & -- & -- \\
+Sup.\ recency cache (450 steps) & -- & 28.8 & 18.3 & 5.0 & 96.7 & 14.2 & -- & -- & -- & -- \\
+Sup.\ matched cache (450 steps) & -- & -- & -- & -- & -- & 50.8 & -- & -- & -- & -- \\
+Released HARE (500-step) & ${<}10^{-4}$ & 6.2 & 5.0 & 1.7 & 41.7 & -- & 83.39 & 84.44 & 86.75$^\dagger$ & \textbf{76.57} \\
+\textbf{HARE-Unified (450-step)} & ${<}10^{-4}$ & 22.5 & 30.0 & 8.3 & 60.4 & \textbf{65.0} & 83.51 & 84.37 & \textbf{87.77} & 75.22 \\
+HARE-Unified (light dist.) (240-step) & ${<}10^{-4}$ & 47.5 & 28.3 & 23.3 & 68.3 & 55.0 & 81.96 & 82.55 & 84.84 & 74.78 \\
+Associative SGPR (3-seed) & ${<}10^{-4}$ & 51.7 & \textbf{44.4} & 31.7 & 83.8 & -- & -- & -- & -- & -- \\
+Associative Norm-GDR (3-seed) & $4.4{\times}10^{-4}$ & \textbf{55.8} & 43.3 & 29.4 & 81.0 & -- & -- & -- & -- & -- \\
+Joint SGPR (310-step) & ${<}10^{-4}$ & 52.5 & 33.3 & \textbf{41.7} & 82.9 & -- & 81.37 & 82.52 & 84.21 & 74.29 \\
+Joint Norm-GDR (310-step) & $5.5{\times}10^{-4}$ & 46.2 & 40.0 & 30.0 & 70.0 & -- & 81.84 & 82.27 & 83.20 & -- \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\begin{table}[htbp]
+\centering
+\caption{Single-GPU streaming latency (ms/turn) and peak VRAM (HARE / Prefix, MiB; batch size 1, 256-token turns vs.\ prefix re-encoding) on Tesla T4 (Triton scan) and RTX 3090 (BF16 attention vs.\ unfused PyTorch block-WY HARE, repeating the measured 256-token reference turn of 181.9\,ms and 417\,MiB; cumulative speedup ratio shown).}
+\label{tab:app_latency}
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+Horizon & \multicolumn{3}{c}{Tesla T4 (Triton, ms)} & \multicolumn{4}{c}{RTX 3090 (PyTorch WY, ms)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-8}
+(turns) & HARE & Pref. & Cum. & HARE & Pref. & Cum. & HARE / Pref.\ MiB \\
+\midrule
+1K (4) & 76.6 & 29.8 & 0.34$\times$ & 181.9 & 24.0 & 0.13$\times$ & 417 / 419 \\
+2K (8) & 77.1 & 84.5 & 0.58$\times$ & 181.9 & 27.1 & 0.14$\times$ & 417 / 460 \\
+4K (16) & 91.2 & 262.4 & 1.34$\times$ & 181.9 & 65.4 & 0.20$\times$ & 417 / 658 \\
+8K (32) & 74.9 & 824.8 & 3.97$\times$ & 181.9 & 177.2 & 0.43$\times$ & 417 / 1,438 \\
+16K (64) & \textbf{76.5} & 3,195 & \textbf{13.04$\times$} & \textbf{181.9} & 571.8 & \textbf{1.22$\times$} & \textbf{417} / 4,534 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Single-issue SWE-bench session retrieval across baselines (nDCG@10 $\times$ 100; $N=240$ at $\Delta \in \{1{,}024, 2{,}048\}$; $N=81$ at $\Delta = 4{,}096$; matched $N=79$ cohort with pooling controls in bottom block, illustrating how single-issue identity allows static anchor/mean pooling to dominate without topic interleaving).}
+\label{tab:app_swe}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Method & $\Delta = 1{,}024$ & $\Delta = 2{,}048$ & $\Delta = 4{,}096$ \\
+\midrule
+BM25 (lexical) & 45.40 & 38.49 & 38.92 \\
+GTE \texttt{[CLS]} reset & 62.85 & 61.06 & 61.44 \\
+GTE \texttt{[CLS]} 64-tok ovlp. & 68.20 & 63.03 & 65.59 \\
+HARE reset (mean) & 64.91 & 62.18 & 63.72 \\
+HARE shuffled state & 63.25 & 60.99 & 60.79 \\
+HARE 64-tok overlap & 68.31 & 63.03 & 66.43 \\
+HARE carried (mean) & \textbf{72.91} & 71.55 & 68.79 \\
+HARE carried (salience) & 72.51 & \textbf{71.64} & \textbf{70.48} \\
+\midrule
+Matched $N{=}79$ reset & 73.88 & 71.22 & 63.18 \\
+Matched $N{=}79$ carry & 82.22 & 79.27 & 71.12 \\
+Matched $N{=}79$ 2K window & 97.41 & 88.70 & 81.01 \\
+Matched $N{=}79$ running mean & 99.07 & 96.30 & 93.21 \\
+Matched $N{=}79$ anchor (0.50) & \textbf{99.53} & \textbf{99.53} & \textbf{99.53} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Serialized state operations on Text HARE (100 held-out Wikipedia continuations; 50 pairs for merging and suppression; 50 batched 256-token continuations for 8K SWE-bench forking).}
+\label{tab:app_state_ops}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+Operation & Primary & Reference \\
+\midrule
+BF16 state transfer & \textbf{91.65} & 91.65 FP32 / 84.88 rst. \\
+Mismatched state & 84.55 & BF16 $\Delta \le 1.5{\times}10^{-4}$ \\
+Subspace merge (2 docs) & \textbf{89.16} & 89.09 avg / 91.65 orcl. \\
+Subspace suppression & 29.5\% A / \textbf{99.0\%} B & Rank-16/head projection \\
+50-branch 8K fork & \textbf{655.5\,ms} & 36.5\,s seq.\ replay \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{HARE-Omni standalone invariance against stock EmbeddingGemma 2 ($\mathbf{S}_{\mathrm{in}} = \mathbf{0}$; retrieval at 768d; parenthetical $10^{-6}$ reflects the optional BiGRU parser gate on single-event text).}
+\label{tab:app_omni_parity}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Modality / Dataset & Dims & Max $\Delta$ & 768d retrieval \\
+\midrule
+Text (single event) & 768 & 0.0 ($10^{-6}$) & -- \\
+Kinetics ($N{=}100$) & 128--768 & 0.0 & 98.0\% v$\to$t \\
+LibriSpeech ($N{=}250$) & 768 & 0.0 & 100.0\% t$\leftrightarrow$a \\
+ESC-50 ($N{=}400$, 50c) & 768 & 0.0 & 24.3 / 58.0\% Top-1/5 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Optional salience pooler operating points on frozen Text HARE across BEIR (SciFact, NFCorpus), 6-task LoCo Core (\nolinkurl{legal_case_reports} shown separately), 460-document streaming, and LongEmbed 32K Chunk256. The salience pooler blends attention-weighted token pooling with mean pooling at residual weight $\rho$ (P3 denotes multi-domain Phase-3 pooler fine-tuning).}
+\label{tab:app_salience}
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+Pooler & SciF & NFC & LoCo & Legal & Strm & Ndl & LE6 \\
+\midrule
+Mean (default) & 74.17 & 34.68 & \textbf{78.60} & \textbf{27.34} & 84.99 & 52.25 & 68.27 \\
+Sal.\ ($\rho{=}0.25$) & 74.02 & \textbf{34.93} & 78.39 & 25.77 & 85.15 & 59.00 & 69.43 \\
+Sal.\ ($\rho{=}0.45$) & 73.91 & 34.65 & 77.61 & 22.32 & \textbf{85.23} & 62.25 & \textbf{69.72} \\
+Sal.\ ($\rho{=}1.00$) & 72.61 & 33.78 & 75.72 & 14.36 & 84.70 & \textbf{63.75} & 69.10 \\
+Sal.\ P3 ($\rho{=}0.35$) & \textbf{75.01} & 33.81 & 78.29 & 25.36 & 84.54 & 57.75 & 68.43 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Auxiliary HARE-Omni evaluations: Kinetics-Mini 4-way scaling (nested $K$-sweep), directional order reversal (150 trials / 600 comparisons per horizon; 2,400 total), progressive H.264 \texttt{fMP4} prefixes ($N=60$ families), plain-query 40-frame localization, and scene change detection.}
+\label{tab:app_omni_aux}
+\scriptsize
+\setlength{\tabcolsep}{1.4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+Evaluation / Variant & Metric & Control / Ref. \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Kinetics-Mini 4-way memory ($K=3/6/16/32$; chance 25.0\%)}} \\
+HARE-Omni carry (plain) & 60.8 / 65.4 / 72.5 / \textbf{75.0} & 72.1 / 68.8 / 64.2 / 67.1 joint \\
+HARE-Omni reset / swap & 46.5 / 21.3 ($K{=}32$) & 33.0$\times$ final speedup \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Temporal order reversal ($A{\to}B$ vs.\ $B{\to}A$; chance 50.0\%)}} \\
+Carry + parser ($K{=}3/32$) & 89.33 / 88.67 & 88.17 reset + parser \\
+Carry plain q.\ ($K{=}3/32$) & 48.00 / 47.17 & 50.00 frame mean \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{40-frame localization without query parser (plain query, $N{=}100$)}} \\
+Premature-$B$ carry / rst & 31.0 / 19.0 (+12.0, $p{=}.001$) & 38.0 EMA 0.80 \\
+Sym.\ Dual carry / rst & 31.0 / 25.0 (+6.0) & 39.0 EMA 0.80 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Progressive H.264 \texttt{fMP4} bytes received (chance 25.0\%)}} \\
+75\% (88.2\,KiB; 45/60) & 46.35 (52.78 elig.) & 42.08 reset \\
+100\% (117.7\,KiB; 60/60) & \textbf{51.67} & 47.64 reset \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Scene change detection (80 streams, 240 cuts / 1,189 transitions, 95\% recall)}} \\
+HARE-Omni cosine gate & 0.9888 AUC & 78.2\% skipped \\
+Stateless frame diff. & \textbf{0.9909} AUC & 79.1\% skipped \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\caption{Complete LongEmbed 32K benchmark comparison across controlled storage budgets and published MTEB single-vector leaderboard references (Needle/Passkey: nDCG@1; NQA, QMS, WQA, SSF: nDCG@10).}
+\label{tab:app_longembed}
+\small
+\setlength{\tabcolsep}{4.2pt}
+\renewcommand{\arraystretch}{1.06}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l r c r rrrrrr rr@{}}
+\toprule
+Model / Protocol & Params & Carries state & Index & Ndl. & Pass. & NQA & QMS & WQA & SSF & Real & All \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Controlled 32K multi-vector token MaxSim (512-token blocks)}} \\
+HARE carry (768d MaxSim) & 0.19B & Yes & 48\,MiB & 81.5 & 98.3 & 69.2 & 73.1 & 99.4 & \textbf{97.8} & 84.9 & 86.5 \\
+HARE reset (768d MaxSim) & 0.19B & No & 48\,MiB & 85.0 & 98.0 & 69.6 & 74.3 & 99.6 & 97.2 & 85.2 & 87.3 \\
+HARE carry (128d MRL) & 0.19B & Yes & 8\,MiB & 79.5 & 90.8 & 61.5 & 70.6 & 95.8 & 97.3 & 81.3 & 82.6 \\
+HARE reset (128d MRL) & 0.19B & No & 8\,MiB & 82.0 & 91.3 & 61.1 & 70.7 & 95.9 & 96.6 & 81.1 & 82.9 \\
+GTE-ModernColBERT-v1 & 0.15B & No & 8\,MiB & \textbf{96.3} & \textbf{100.0} & \textbf{75.9} & \textbf{88.1} & \textbf{99.9} & 97.6 & \textbf{90.3} & \textbf{92.9} \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Controlled 32K single-vector chunk MaxSim (256-token chunks)}} \\
+HARE carry (mean) & 0.19B & Yes & 192\,KiB & 52.3 & 54.0 & 56.7 & 57.1 & 95.1 & 94.6 & 75.9 & 68.3 \\
+HARE carry (sal.\ $\rho{=}.25$) & 0.19B & Yes & 192\,KiB & 59.0 & 54.8 & 55.9 & 57.2 & 95.2 & 94.6 & 75.7 & 69.4 \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Matched 8K single-pass controls (768d token MaxSim)}} \\
+HARE (8K) & 0.19B & No & 12\,MiB & \textbf{71.0} & \textbf{84.8} & -- & -- & -- & -- & 75.7 & \textbf{76.4} \\
+GTE-ModernBERT (8K) & 0.15B & No & 12\,MiB & 58.5 & \textbf{84.8} & -- & -- & -- & -- & \textbf{77.3} & 75.4 \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Published MTEB single-vector leaderboard references (external protocols)}} \\
+voyage-multilingual-2 & API & No & 1 vec & 75.2 & \textbf{97.0} & \textbf{64.7} & 51.5 & 87.5 & \textbf{99.1} & \textbf{75.7} & \textbf{79.2} \\
+voyage-law-2 & API & No & 1 vec & \textbf{80.5} & 93.8 & 55.8 & \textbf{57.3} & 87.1 & 98.7 & 74.7 & 78.9 \\
+voyage-3 & API & No & 1 vec & 57.8 & 94.8 & 54.1 & 51.0 & \textbf{88.9} & 97.8 & 73.0 & 74.1 \\
+inf-retriever-v1 & 7.1B & No & 1 vec & 61.5 & 78.8 & 60.7 & 55.1 & 85.8 & 97.4 & 74.8 & 73.2 \\
+granite-eng-r2 & 0.15B & No & 1 vec & 43.0 & 81.8 & 47.8 & 41.6 & 85.9 & 93.7 & 67.3 & 65.6 \\
+bge-m3~\cite{chen2024bgem3} & 0.57B & No & 1 vec & 40.2 & 59.0 & 45.8 & 35.5 & 77.7 & 94.1 & 63.3 & 58.7 \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\clearpage
+\section{Training, Architecture Details, and Reproducibility}
+\label{app:repro}
+
+\textbf{Staged associative curriculum and trained controls.}
+The 149.0M weights of the Phase 1 backbone are kept frozen while all 22 SGPR branches are trained with AdamW ($\mathrm{lr}_{\mathrm{adapter}}=1.4{\times}10^{-3}$, $\mathrm{lr}_{\mathrm{gate}}=4.5{\times}10^{-3}$, weight decay 0.01 on adapter weights and 0.0 on gate weights, gradient clipping 1.0, and constant LR until step 230 followed by cosine decay to 0.15$\times$). Training proceeds in three stages: Stage 1 (steps 1--180) uses $B=12$ with zero filler and 6 training templates (randomized initial clause order, 25\% of episodes unchanged); Stage 2 (steps 181--240) uses $B=6$ with 1+1 training chunks of 128-token Wikipedia filler; and Stage 3 (steps 241--290) uses $B=4$ with 1+1 training chunks of 256-token Wikipedia filler. The closing state of each episode is forked into separate queries for updated and preserved keys and optimized with 3-way contrastive cross-entropy against frozen standalone candidate embeddings ($\tau = 0.04$). Joint SGPR runs for 310 steps and adds $0.55\mathcal{L}_{\mathrm{P2}}$ on Wikipedia and FineWeb-Edu spans of 2,048--4,352 tokens every second step after step 180.
+In the vector-state control, the full $d{\times}d$ matrix state is replaced with individual per-head vectors $\mathbf{s}_{\tau,h}\in\mathbb{R}^d$ updated via $\mathbf{s}_\tau = \alpha_\tau \mathbf{s}_{\tau-1} + \beta_\tau \mathbf{v}_\tau$ with homogeneous readout $\mathbf{o}_\tau^{\mathrm{hist}} = (\prod_{i \le \tau} \alpha_i)\mathbf{s}_{\mathrm{in}}\odot\sigma(\mathbf{q}_\tau)$ and an added 2$\times$-width SiLU MLP inside $\mathbf{v}$ (66.8M trainable parameters). The supervised 1K window control attaches rank-32 LoRA adapters to every attention projection (\texttt{Wqkv}, \texttt{Wo}) of the same frozen backbone, trained on the trailing 1,024 tokens with identical supervision and schedule.
+In the masked full GDR control, Eq.~\ref{eq:gdr_full} is applied directly for the readout, branching to zero output whenever $\mathbf{S}_{\mathrm{in}} = \mathbf{0}$. The Norm-gated GDR control eliminates branching by multiplying the full GDR readout per head by $m_h(\mathbf{S}_{\mathrm{in},h}) = \tanh(\|\mathbf{S}_{\mathrm{in},h}\|_F)$, ensuring zero incoming state produces zero residual continuously (locally Lipschitz near zero, though non-differentiable at $\mathbf{S}_{\mathrm{in},h} = \mathbf{0}$).
+
+\textbf{Shared chunkwise WY block equations, kernel parity, and ablation specifications.}
+Within a computational block of length $b$, let the incoming homogeneous state be $\mathbf{S}_{\mathrm{in}}^{\mathrm{hom}}$ and the incoming full state be $\mathbf{S}_{\mathrm{in}}^{\mathrm{full}}$ (both equal to $\mathbf{S}_{\mathrm{in}}$ on the first block of a chunk, carried separately across subsequent blocks). Let $p_i = \prod_{m=1}^i \alpha_m$ with diagonal matrix $\mathbf{D}_p = \mathrm{diag}(p_1, \dots, p_b)$, let $G_{ij} = \prod_{m=j+1}^i \alpha_m$ for $i > j$ ($G_{ii} = 1$), and form the strictly lower-triangular matrix $\mathbf{T}_{ij} = \beta_i G_{ij}(\mathbf{k}_i^\top \mathbf{k}_j)$ for $i > j$. Inverting $\mathbf{L} = \mathbf{I} + \mathbf{T}$ once per block via recursive block inversion yields the homogeneous and full innovation matrices:
+\begin{equation}
+\begin{aligned}
+    \mathbf{U}^{\mathrm{hom}} &= -\mathbf{L}^{-1}\mathrm{diag}(\boldsymbol{\beta})\mathbf{D}_p \mathbf{K}\mathbf{S}_{\mathrm{in}}^{\mathrm{hom}}, \\
+    \mathbf{U}^{\mathrm{full}} &= \mathbf{L}^{-1}\mathrm{diag}(\boldsymbol{\beta})\bigl(\mathbf{V} - \mathbf{D}_p \mathbf{K}\mathbf{S}_{\mathrm{in}}^{\mathrm{full}}\bigr),
+\end{aligned}
+    \label{eq:wy_block}
+\end{equation}
+with state reconstruction $\mathbf{S}_i = p_i \mathbf{S}_{\mathrm{in}} + \sum_{j \le i} G_{ij}\mathbf{k}_j \mathbf{u}_j^\top$ for each branch, so both $\mathbf{o}^{\mathrm{hist}}$ and outgoing $\mathbf{S}_b$ reuse the single factor $\mathbf{L}^{-1}$~\cite{yang2025gateddeltanet} without leaking current-chunk values into $\mathbf{o}^{\mathrm{hist}}$. Direct FP32 validation of our executed block-WY kernel (\texttt{chunk\_size}=64) against step-by-step Eqs.~\ref{eq:gdr_full}--\ref{eq:gdr_hom} with nonzero $\mathbf{S}_{\mathrm{in}}$, varying decays, padded sequences, and $\beta \in [0.2, 1.9]$ gives maximum absolute errors of $1.49{\times}10^{-7}$ for $\mathbf{o}^{\mathrm{hist}}$ and $1.73{\times}10^{-6}$ for $\mathbf{S}_{\mathrm{out}}$, with backward gradient differences in $[4.77{\times}10^{-7}, 1.72{\times}10^{-5}]$ across $\mathbf{q}, \mathbf{k}, \mathbf{v}, g, \beta, \mathbf{S}_{\mathrm{in}}$.
+For the \emph{diagonal-decay} control, we disable the rank-one Householder erasure term by setting $\mathbf{A}_\tau = \alpha_\tau \mathbf{I}$, writing $\mathbf{S}_\tau = \alpha_\tau \mathbf{S}_{\tau-1} + \beta_\tau \mathbf{k}_\tau \mathbf{v}_\tau^\top$ with homogeneous readout $\mathbf{o}_\tau^{\mathrm{hist}} = p_\tau \mathbf{S}_{\mathrm{in}}^\top \mathbf{q}_\tau$. For \emph{Swap-1,024}, each of the 60 stream pairs checks both keys $k \in \{1, 2\}$ via two directional cross-stream comparisons, $(\mathbf{q}_{A,k}^\top \mathbf{e}_{A,k} > \mathbf{q}_{A,k}^\top \mathbf{e}_{B,k})$ and $(\mathbf{q}_{B,k}^\top \mathbf{e}_{B,k} > \mathbf{q}_{B,k}^\top \mathbf{e}_{A,k})$, yielding $60 \times 4 = 240$ strict-inequality checks; stateless reset gives identical query-only embeddings ($\mathbf{e}_{A,k} = \mathbf{e}_{B,k}$) and thus scores 0.0\% under strict $>$. Lastly, the 0.05 difference between 84.94 (Table~\ref{tab:app_hard_stream}) and 84.99 (Table~\ref{tab:app_salience}) results from minor BF16 batching variation across standalone vs.\ pooler-sweep evaluation scripts, while the 400-document stationary cohort (87.77 for HARE-Unified) uses raw 256-token blocks without boundary tokens whereas 86.75 is Released HARE's 460-document raw-block average.
+
+\textbf{Phase 2 streaming objective.}
+The 500-step checkpoint we released uses \texttt{batch\_docs}=4, block size 256, seed 42, $\mathrm{lr}_{\mathrm{adapter}}=6{\times}10^{-4}$, $\mathrm{lr}_{\mathrm{gate}}=3{\times}10^{-3}$, $\mathrm{lr}_{128}=1.5{\times}10^{-3}$, and full cross-block BPTT. Its loss function is:
+\begin{equation}
+\begin{aligned}
+    \mathcal{L}_{\mathrm{P2}} =\; & 1.2\mathcal{L}_{\mathrm{tok}} + 1.5\mathcal{L}_{\mathrm{blk}} + 3.0\mathcal{L}_{\mathrm{mar}} + 0.6\mathcal{L}_{\mathrm{xhop}} \\
+    & + 0.4\mathcal{L}_{\mathrm{col}} + 0.7\mathcal{L}_{\mathrm{unrel}} + 0.65\mathcal{L}_{\mathrm{cf}} + 0.35\mathcal{L}_{\mathrm{short}},
+\end{aligned}
+    \label{eq:p2_loss}
+\end{equation}
+where $\mathcal{L}_{\mathrm{tok}}$ and $\mathcal{L}_{\mathrm{blk}}$ minimize $1 - \cos$ between streaming block representations and full-prefix causal teacher targets at token and mean-pooled block levels; $\mathcal{L}_{\mathrm{mar}} = \mathrm{mean}(\mathrm{ReLU}(0.05 - (\cos(\mathbf{e}_{\mathrm{carry}}, \mathbf{e}_{\mathrm{tgt}}) - \cos(\mathbf{e}_{\mathrm{reset}}, \mathbf{e}_{\mathrm{tgt}}))))$ encourages a positive carryover margin over reset; $\mathcal{L}_{\mathrm{xhop}}$ is an in-batch InfoNCE objective ($\tau=0.05$) matching carried block embeddings to early-block queries; $\mathcal{L}_{\mathrm{col}}$ aligns 128d token projections with the teacher's 768d MaxSim similarity matrix; $\mathcal{L}_{\mathrm{unrel}}$ penalizes drift when conditioning on an unrelated document's state; $\mathcal{L}_{\mathrm{cf}}$ is a pairwise margin ranking penalty encouraging correct-prefix states to outrank swapped-prefix states; and $\mathcal{L}_{\mathrm{short}}$ distills 128d standalone short-text MaxSim. For HARE-Omni, 320 BPTT steps train closing-frame carried embeddings with InfoNCE ($\tau=0.05$) matching paired two-event text queries across $K \in \{0,\dots,32\}$ intervening distractor frames plus a mismatched-opening margin penalty against swapped states.
+
+\textbf{HARE-Omni BiGRU temporal query parser.}
+For two-event chronological queries, an optional lightweight parser processes Layer 0 token embeddings through a 2-layer BiGRU followed by four-head self-attention, predicting per-token early/late role attention weights $(\mathbf{w}_{\mathrm{early}}, \mathbf{w}_{\mathrm{late}})$ and a scalar chronology gate $g_{\mathrm{chron}} \in [0,1]$. The output query is $\mathbf{q} = \mathrm{norm}(\mathbf{q}_{\mathrm{sym}} + g_{\mathrm{chron}}[s_1(-\mathbf{u}_{\mathrm{diff}}) + s_2 U V \mathbf{u}_{\mathrm{diff}}])$ where $s_1 = 0.38\tanh(a)$ and $s_2 = 0.25\tanh(b)$ use learned scalars $a,b$, $U V$ is a learned low-rank projection, $\mathbf{q}_{\mathrm{base}}$ is the frozen encoder query embedding, $\mathbf{q}_{\mathrm{role}}$ is the role-weighted pooled query embedding, $\mathbf{q}_{\mathrm{sym}} = \mathrm{norm}((1 - 0.55\,g_{\mathrm{chron}})\mathbf{q}_{\mathrm{base}} + 0.55\,g_{\mathrm{chron}}\mathbf{q}_{\mathrm{role}})$, $\mathbf{r}_{\mathrm{early}} = \sum_\tau w_{\tau,\mathrm{early}}\mathbf{h}_\tau$ and $\mathbf{r}_{\mathrm{late}} = \sum_\tau w_{\tau,\mathrm{late}}\mathbf{h}_\tau$ pool the projected BiGRU token states $\mathbf{h}_\tau$, and $\mathbf{u}_{\mathrm{diff}} = \mathrm{norm}(\mathbf{r}_{\mathrm{early}} - \mathbf{r}_{\mathrm{late}})$. The parser is trained separately on compositional temporal templates using disjoint training nouns, sampling single-event negatives to drive $g_{\mathrm{chron}} \to 0$ so $\mathbf{q} = \mathbf{q}_{\mathrm{base}}$.
+
+\textbf{State merging and subspace suppression.}
+Given two layer-head states $(\mathbf{M}_A, \mathbf{M}_B) \in \mathbb{R}^{d \times d}$ for topics A and B, subspace orthogonal merging computes the SVD $\mathbf{M}_A = \mathbf{U}\boldsymbol{\Sigma}\mathbf{V}^\top$, selects minimal rank $r$ capturing 98\% spectral energy, forms $\mathbf{P}_A = \mathbf{U}_{:,:r}\mathbf{U}_{:,:r}^\top$, and defines $\mathbf{M}_{\mathrm{merge}} = \frac{\sqrt{2}}{2}(\mathbf{M}_A + \mathbf{P}_A\mathbf{M}_B) + (\mathbf{I} - \mathbf{P}_A)\mathbf{M}_B$ (clamped to $\le 1.25\max(\|\mathbf{M}_A\|_F, \|\mathbf{M}_B\|_F)$) with averaged boundary hidden states. For selective suppression given Topic A and Topic B key bases $(\mathbf{U}_{\mathrm{tgt}}, \mathbf{U}_{\mathrm{prot}})$, we form $\mathbf{R} = (\mathbf{I} - \mathbf{Q}_{\mathrm{prot}}\mathbf{Q}_{\mathrm{prot}}^\top)\mathbf{U}_{\mathrm{tgt}}$ via reduced QR of $\mathbf{U}_{\mathrm{prot}}$, extract an orthonormal basis $\mathbf{U}_{\mathrm{eff}} = \mathrm{orth}(\mathbf{R})$ via reduced QR retaining columns with diagonal magnitude $> 10^{-4}$, form the orthogonal projector $\mathbf{P}_u = \mathbf{U}_{\mathrm{eff}}\mathbf{U}_{\mathrm{eff}}^\top$, and update $\mathbf{S}' = (\mathbf{I} - \mathbf{P}_u)\mathbf{S}$.
+
+\textbf{400-document interleaved benchmark and chunk-cache specification.}
+Each of the four benchmarks (Wiki Anaphora, SummScreenFD, GovReport, QASPER) contributes $N=100$ held-out documents. Under Protocol A (fixed), document $i$ is paired with distractor document $j = (i + 50) \bmod 100$ to construct a 10-block (2,560-token) stream $[D_0, T_0, D_1, T_1, T_2, D_2, D_3, D_4, D_5, T_{\mathrm{target}}]$, where $T_{\mathrm{target}}$ contains no keywords from the title (Wiki Anaphora) or is block 8 at offset 2,048 tokens (LoCo benchmarks). Because $(i, i+50)$ pairs are reciprocal, Protocol A significance tests cluster over the 200 unordered document pairs using $B=10{,}000$ cluster bootstrap resamples and $10{,}000$ paired sign-flip permutations (vs.\ reset: Released HARE +2.96, 95\% CI $[+1.73, +4.26]$; HARE-Unified +3.08 unrounded / +3.07 displayed, CI $[+1.77, +4.40]$; Released HARE vs.\ shuffled +3.70 $[+2.52, +4.94]$; Released HARE vs.\ overlap +3.98 $[+2.43, +5.61]$), supplemented by an explicit control excluding each query's reciprocal distractor from the candidate pool.
+Under Protocol B (randomized), three independent seeds (101, 202, and 303; 1,200 total streams) draw 2--3 distinct non-reciprocal distractor documents per stream, randomly position target prefix blocks, insert 1--4 distractor chunks before $T_{\mathrm{target}}$, and score against all 100 target documents. Paired bootstrap CIs and sign-flip permutation tests average each target document's three seed scores first, testing 400 target-level paired differences (vs.\ reset: Released HARE +3.94, CI $[+2.84, +5.09]$; HARE-Unified +3.87, CI $[+2.72, +5.06]$; SWE-bench HARE-Unified +1.48, CI $[-0.98, +3.95]$). The 0.06 difference in reset score between Protocols A (80.44) and B (80.50) reflects minor BF16 padding-batch variation on variable-length streams.
+For the similarity-selected chunk cache (\texttt{sim\_cache}, $\sim$13.5\,KiB for 9 prior 768d BF16 chunk vectors), each arriving chunk's normalized standalone embedding $\mathbf{e}_t$ retrieves its top-1 cosine-matched cached predecessor, the mean of its top-2 matches, or a softmax-weighted average ($\tau = 0.07$) over all prior chunk vectors into $\mathbf{e}_{\mathrm{ret}}$, outputting $\mathrm{norm}(0.5\,\mathbf{e}_t + 0.5\,\mathbf{e}_{\mathrm{ret}})$. For the shuffled-state control, $T_{\mathrm{target}}$ of document $i$ is conditioned on the pre-target state from stream $(i + 33) \bmod 100$.
+
+\textbf{TimeQA-Stream protocol, scoring equations, worked episode, and supervised caches.}
+We extract entity-disjoint Wikipedia biography pairs from \nolinkurl{hugosousa/TimeQA}~\cite{chen2021timeqa}, keeping two temporal questions for the same entity (distinct years $y_1 < y_2$) with distinct non-overlapping normalized answers grounded in distinct context sentences across 892 train, 199 val, and 300 test entities (zero entity overlap across splits).
+Given a unit-normalized query-independent stream vector $\mathbf{e}_A$ (Stream A, updating $e_1$) and counterfactual stream vector $\mathbf{e}_B$ (Stream B, updating $e_2$) emitted at the neutral closing summary, let $\mathbf{c}_{1,0}, \mathbf{c}_{1,1}, \mathbf{c}_{1,2}$ be standalone embeddings of entity 1's updated, old, and distractor candidates, and $\mathbf{c}_{2,0}, \mathbf{c}_{2,1}, \mathbf{c}_{2,2}$ be entity 2's unchanged old, updated, and distractor candidates. Stream A joint accuracy requires $\arg\max_k (\mathbf{e}_A^\top \mathbf{c}_{1,k}) = 0$ and $\arg\max_k (\mathbf{e}_A^\top \mathbf{c}_{2,k}) = 0$. Counterfactual both-entity flip checks $(\mathbf{e}_A^\top \mathbf{c}_{1,0} > \mathbf{e}_A^\top \mathbf{c}_{1,1}) \land (\mathbf{e}_B^\top \mathbf{c}_{1,1} > \mathbf{e}_B^\top \mathbf{c}_{1,0})$ simultaneously with $(\mathbf{e}_A^\top \mathbf{c}_{2,0} > \mathbf{e}_A^\top \mathbf{c}_{2,1}) \land (\mathbf{e}_B^\top \mathbf{c}_{2,1} > \mathbf{e}_B^\top \mathbf{c}_{2,0})$.
+For 240-way competing-version corpus retrieval (\textbf{Twin-240}), we query $\mathbf{c}_{1,0}$ against all $2N = 240$ stream vectors $\{\mathbf{e}_{A,i}, \mathbf{e}_{B,i}\}_{i=1}^{120}$ in randomized column order and compute exact tie-averaged nDCG@10 (averaging $1/\log_2(r+2)$ over all tied ranks within $10^{-7}$, with zero gain past rank 10, bounding identical twins at $\le 81.55$), with binary relevance 1 exclusively for $\mathbf{e}_{A,i}$.
+Paired bootstrap 95\% CIs and exact McNemar discordant counts (HARE-only / cache-only) for HARE-Unified vs.\ Sup.\ matched cache on $N=120$ episodes: Ind.\ Jnt.\ 1K $[+5.0, +24.2]$ (27/10, $p=0.0076$); Ind.\ Jnt.\ 2K $[+5.0, +23.3]$ (26/9, $p=0.0060$; vs.\ heuristic recency cache 54/14, $p=1.1{\times}10^{-6}$); CF Flip 1K $[+11.7, +31.7]$ (34/8, $p=6.9{\times}10^{-5}$); CF Flip 2K $[+15.0, +35.0]$ (38/8, $p=9.25{\times}10^{-6}$); Twin-240 2K $+4.99$ $[+1.48, +8.61]$ ($p=0.0062$); 120-way corpus vs.\ soft cache $+1.76$ $[-0.40, +4.02]$ ($p=0.152$).
+\emph{Example held-out episode (employer and public office relations, Wikidata P108/P39):}
+\textbf{Chunk 0:} ``Alexander R. Todd: Todd held posts with the Lister Institute, the University of Edinburgh (staff, 1934--1936) and the University of London, where he was appointed Reader in Biochemistry. Georges Pompidou: He previously was Prime Minister of France from 1962 to 1968, the longest tenure in the position's history.''
+\textbf{Update (Stream A):} ``Later update on Alexander R. Todd: In 1944, he was appointed to the 1702 Chair of Chemistry in the University of Cambridge, which he held until his retirement in 1971.''
+\textbf{Update (Stream B):} ``Later update on Georges Pompidou: Georges Jean Raymond Pompidou (1911--1974) was a French politician who served as President of France from 1969 until his death in 1974.''
+\textbf{Neutral close:} ``Latest archived profile summary covering Alexander R. Todd and Georges Pompidou.''
+\textbf{Candidates ($e_1$):} [``Alexander R. Todd (current employer or organization of): the University of Cambridge.'', ``\dots: University of London.'', ``Georges Pompidou (current position or public office held by): Prime Minister of France.'']; \textbf{Candidates ($e_2$):} [``Georges Pompidou (current position or public office held by): Prime Minister of France.'', ``\dots: president of France.'', ``Andy Myers (current sports team of): Chelsea.''].
+HARE-Unified trains from Released HARE for 450 steps ($\mathrm{lr}_{\mathrm{adapter}}=9{\times}10^{-4}$, $\mathrm{lr}_{\mathrm{gate}}=2.5{\times}10^{-3}$, training filler up to 1+1 256-token chunks), alternating TimeQA-Stream and associative overwrite, with $3.0(1 - \cos(\mathbf{e}_{\mathrm{cur}}, \mathbf{e}_{\mathrm{rel}}))$ block distillation every 2nd step, $0.45\mathcal{L}_{\mathrm{P2}}$ every 4th step, and $0.08$ adapter L2 anchor. The original \texttt{Sup.\ recency cache} uses relative-age discrete embeddings ($M \le 24$) trained on the identical 450-step dual objective up to 2+2 filler, while \texttt{Sup.\ matched cache} replaces discrete slots with a continuous 4-feature normalized-age MLP ($[\mathrm{pos}/(M-1), 1-\mathrm{pos}/(M-1), \mathbb{I}[\mathrm{pos}=0], \log(1+\mathrm{age})/3]$) plus learned query-key-value projections trained directly across 1K and 2K filler ($n_{\mathrm{fill}} \in \{1, 2, 4\}$) strictly on the query-independent single-vector objective for 450 steps using AdamW ($\mathrm{lr}=4.5{\times}10^{-4}$).
+For Table~\ref{tab:timeqa_sym}, all three supervised caches are trained for 450 steps across three seeds (42, 137, 2026) on symmetric separate-chunk episodes ($n_{\mathrm{fill}} \in \{1, 2, 4\}$, $B=8$ for $n_{\mathrm{fill}} \le 2$ and $B=6$ for $n_{\mathrm{fill}}=4$, cosine LR decay) with identity/cosine warm-starting (\texttt{sim\_scale}=12) and the 4-feature normalized chunk-age embeddings: \texttt{Sup.\ chunk 1L} (3.6M parameters, $\mathrm{lr}=4.5{\times}10^{-4}$), \texttt{Sup.\ chunk 2L-SA} (17.8M parameters, adding 2 pre-norm Transformer self-attention layers over cached chunks with residual gate initialized at 0.05, $\mathrm{lr}=3{\times}10^{-4}$), and \texttt{Sup.\ 128d token 2L} (2.4M parameters, \texttt{colbert\_proj}-aligned down/up projections, 2 SDPA self-attention layers with chunk-age features over all non-pad 128d BF16 tokens up to \texttt{max\_tokens}=4,096 with 0 truncated streams, $\mathrm{lr}=4.5{\times}10^{-4}$). \texttt{HARE-Sym} trains SGPR adapters from Released HARE for 300 steps across the same three seeds ($\mathrm{lr}_{\mathrm{adapter}}=9{\times}10^{-4}$, $\mathrm{lr}_{\mathrm{gate}}=2.5{\times}10^{-3}$, 100 steps $n_{\mathrm{fill}}=0, B=8$; 100 steps $n_{\mathrm{fill}}=1$ at 128 tokens, $B=6$; 100 steps $n_{\mathrm{fill}}=1$ at 256 tokens, $B=4$; $0.08$ L2 anchor). On RTX 3090, the 181.9\,ms/turn reference runs the single-call shared-$\mathbf{L}^{-1}$ PyTorch block-WY path (distinct from two sequential scan calls) without a compiled Triton or CUDA kernel.
+
+\textbf{Artifact identifiers.}
+{\raggedright Backbones and datasets use \nolinkurl{Alibaba-NLP/gte-modernbert-base}, \nolinkurl{lightonai/GTE-ModernColBERT-v1}, \nolinkurl{Qwen/Qwen3-Embedding-0.6B}, \nolinkurl{google/embeddinggemma-2}, \nolinkurl{hugosousa/TimeQA}, \nolinkurl{sentence-transformers/all-nli}, \nolinkurl{sentence-transformers/natural-questions}, \nolinkurl{wikimedia/wikipedia} (\nolinkurl{20231101.en}), \nolinkurl{HuggingFaceFW/fineweb-edu} (\nolinkurl{sample-10BT}), \nolinkurl{princeton-nlp/SWE-bench}, \nolinkurl{FYQ12138/MUSIC_duet_videos}, \nolinkurl{nateraw/kinetics-mini}, \nolinkurl{openslr/librispeech_asr}, and \nolinkurl{ashraq/esc50}.\par}
+
+\end{document}

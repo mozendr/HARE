@@ -1,0 +1,286 @@
+{
+  "model_type": "hare_v3",
+  "checkpoint": "checkpoints_v2/hare_v3_pure_history_bf16.pt",
+  "longembed32k": {
+    "chunk256_carry": {
+      "per_split": {
+        "Needle": {
+          "test_256": 86.0,
+          "test_512": 70.0,
+          "test_1024": 72.0,
+          "test_2048": 50.0,
+          "test_4096": 50.0,
+          "test_8192": 28.0,
+          "test_16384": 36.0,
+          "test_32768": 26.0
+        },
+        "Passkey": {
+          "test_256": 94.0,
+          "test_512": 78.0,
+          "test_1024": 92.0,
+          "test_2048": 66.0,
+          "test_4096": 10.0,
+          "test_8192": 76.0,
+          "test_16384": 6.0,
+          "test_32768": 10.0
+        },
+        "NarrativeQA": {
+          "test": 56.68
+        },
+        "QMSum": {
+          "test": 57.07
+        },
+        "WikimQA": {
+          "test": 95.1
+        },
+        "SummScreenFD": {
+          "validation": 94.61
+        }
+      },
+      "Needle": 52.25,
+      "Passkey": 54.0,
+      "NarrativeQA": 56.68,
+      "QMSum": 57.07,
+      "WikimQA": 95.1,
+      "SummScreenFD": 94.61,
+      "Natural4_AVG": 75.86,
+      "InfoLoc2_AVG": 53.12,
+      "All6_AVG": 68.28
+    },
+    "chunk256_reset": {
+      "per_split": {
+        "Needle": {
+          "test_256": 86.0,
+          "test_512": 70.0,
+          "test_1024": 76.0,
+          "test_2048": 62.0,
+          "test_4096": 60.0,
+          "test_8192": 36.0,
+          "test_16384": 52.0,
+          "test_32768": 40.0
+        },
+        "Passkey": {
+          "test_256": 94.0,
+          "test_512": 78.0,
+          "test_1024": 90.0,
+          "test_2048": 64.0,
+          "test_4096": 12.0,
+          "test_8192": 64.0,
+          "test_16384": 6.0,
+          "test_32768": 12.0
+        },
+        "NarrativeQA": {
+          "test": 57.05
+        },
+        "QMSum": {
+          "test": 59.08
+        },
+        "WikimQA": {
+          "test": 96.16
+        },
+        "SummScreenFD": {
+          "validation": 94.11
+        }
+      },
+      "Needle": 60.25,
+      "Passkey": 52.5,
+      "NarrativeQA": 57.05,
+      "QMSum": 59.08,
+      "WikimQA": 96.16,
+      "SummScreenFD": 94.11,
+      "Natural4_AVG": 76.6,
+      "InfoLoc2_AVG": 56.38,
+      "All6_AVG": 69.86
+    },
+    "colbert128_carry": {
+      "per_split": {
+        "Needle": {
+          "test_256": 88.0,
+          "test_512": 84.0,
+          "test_1024": 82.0,
+          "test_2048": 82.0,
+          "test_4096": 80.0,
+          "test_8192": 68.0,
+          "test_16384": 72.0,
+          "test_32768": 80.0
+        },
+        "Passkey": {
+          "test_256": 94.0,
+          "test_512": 94.0,
+          "test_1024": 98.0,
+          "test_2048": 92.0,
+          "test_4096": 82.0,
+          "test_8192": 98.0,
+          "test_16384": 72.0,
+          "test_32768": 96.0
+        },
+        "NarrativeQA": {
+          "test": 61.47
+        },
+        "QMSum": {
+          "test": 70.63
+        },
+        "WikimQA": {
+          "test": 95.81
+        },
+        "SummScreenFD": {
+          "validation": 97.29
+        }
+      },
+      "Needle": 79.5,
+      "Passkey": 90.75,
+      "NarrativeQA": 61.47,
+      "QMSum": 70.63,
+      "WikimQA": 95.81,
+      "SummScreenFD": 97.29,
+      "Natural4_AVG": 81.3,
+      "InfoLoc2_AVG": 85.12,
+      "All6_AVG": 82.58
+    },
+    "colbert128_reset": {
+      "per_split": {
+        "Needle": {
+          "test_256": 88.0,
+          "test_512": 84.0,
+          "test_1024": 88.0,
+          "test_2048": 82.0,
+          "test_4096": 86.0,
+          "test_8192": 68.0,
+          "test_16384": 78.0,
+          "test_32768": 82.0
+        },
+        "Passkey": {
+          "test_256": 94.0,
+          "test_512": 94.0,
+          "test_1024": 98.0,
+          "test_2048": 92.0,
+          "test_4096": 84.0,
+          "test_8192": 98.0,
+          "test_16384": 74.0,
+          "test_32768": 96.0
+        },
+        "NarrativeQA": {
+          "test": 61.13
+        },
+        "QMSum": {
+          "test": 70.71
+        },
+        "WikimQA": {
+          "test": 95.89
+        },
+        "SummScreenFD": {
+          "validation": 96.58
+        }
+      },
+      "Needle": 82.0,
+      "Passkey": 91.25,
+      "NarrativeQA": 61.13,
+      "QMSum": 70.71,
+      "WikimQA": 95.89,
+      "SummScreenFD": 96.58,
+      "Natural4_AVG": 81.08,
+      "InfoLoc2_AVG": 86.62,
+      "All6_AVG": 82.93
+    },
+    "token768_carry": {
+      "per_split": {
+        "Needle": {
+          "test_256": 88.0,
+          "test_512": 82.0,
+          "test_1024": 84.0,
+          "test_2048": 80.0,
+          "test_4096": 80.0,
+          "test_8192": 76.0,
+          "test_16384": 84.0,
+          "test_32768": 78.0
+        },
+        "Passkey": {
+          "test_256": 100.0,
+          "test_512": 98.0,
+          "test_1024": 100.0,
+          "test_2048": 98.0,
+          "test_4096": 96.0,
+          "test_8192": 100.0,
+          "test_16384": 94.0,
+          "test_32768": 100.0
+        },
+        "NarrativeQA": {
+          "test": 69.16
+        },
+        "QMSum": {
+          "test": 73.07
+        },
+        "WikimQA": {
+          "test": 99.42
+        },
+        "SummScreenFD": {
+          "validation": 97.76
+        }
+      },
+      "Needle": 81.5,
+      "Passkey": 98.25,
+      "NarrativeQA": 69.16,
+      "QMSum": 73.07,
+      "WikimQA": 99.42,
+      "SummScreenFD": 97.76,
+      "Natural4_AVG": 84.85,
+      "InfoLoc2_AVG": 89.88,
+      "All6_AVG": 86.53
+    },
+    "token768_reset": {
+      "per_split": {
+        "Needle": {
+          "test_256": 88.0,
+          "test_512": 82.0,
+          "test_1024": 88.0,
+          "test_2048": 86.0,
+          "test_4096": 92.0,
+          "test_8192": 76.0,
+          "test_16384": 86.0,
+          "test_32768": 82.0
+        },
+        "Passkey": {
+          "test_256": 100.0,
+          "test_512": 98.0,
+          "test_1024": 100.0,
+          "test_2048": 98.0,
+          "test_4096": 94.0,
+          "test_8192": 100.0,
+          "test_16384": 94.0,
+          "test_32768": 100.0
+        },
+        "NarrativeQA": {
+          "test": 69.62
+        },
+        "QMSum": {
+          "test": 74.26
+        },
+        "WikimQA": {
+          "test": 99.59
+        },
+        "SummScreenFD": {
+          "validation": 97.24
+        }
+      },
+      "Needle": 85.0,
+      "Passkey": 98.0,
+      "NarrativeQA": 69.62,
+      "QMSum": 74.26,
+      "WikimQA": 99.59,
+      "SummScreenFD": 97.24,
+      "Natural4_AVG": 85.18,
+      "InfoLoc2_AVG": 91.5,
+      "All6_AVG": 87.29
+    }
+  },
+  "beir_token_maxsim": {
+    "scifact": {
+      "mrl128_maxsim": 74.38,
+      "tok768_maxsim": 77.54
+    },
+    "nfcorpus": {
+      "mrl128_maxsim": 36.12,
+      "tok768_maxsim": 38.24
+    }
+  }
+}

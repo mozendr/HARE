@@ -1,0 +1,797 @@
+{
+  "fp32_perturbation": {
+    "norm_1e-05": {
+      "mean_max_abs_diff": 3.849e-08,
+      "max_max_abs_diff": 4.47e-08
+    },
+    "norm_1e-04": {
+      "mean_max_abs_diff": 4.498e-08,
+      "max_max_abs_diff": 5.96e-08
+    },
+    "norm_1e-03": {
+      "mean_max_abs_diff": 1.126e-07,
+      "max_max_abs_diff": 1.341e-07
+    }
+  },
+  "timeqa_counterfactual_1k": {
+    "metrics": {
+      "hare_v2": {
+        "stream_a_joint": 65.83,
+        "stream_b_joint": 53.33,
+        "cf_e1_flip": 62.5,
+        "cf_e2_flip": 65.0,
+        "cf_both_flip": 42.5,
+        "cf_strict_all4": 33.33,
+        "corpus_ndcg10": 91.79,
+        "twin_corpus_240_ndcg10": 91.26,
+        "outranks_stale_twin_pct": 99.17
+      },
+      "sup_matched_indep": {
+        "stream_a_joint": 51.67,
+        "stream_b_joint": 2.5,
+        "cf_e1_flip": 52.5,
+        "cf_e2_flip": 45.0,
+        "cf_both_flip": 20.83,
+        "cf_strict_all4": 1.67,
+        "corpus_ndcg10": 92.4,
+        "twin_corpus_240_ndcg10": 89.45,
+        "outranks_stale_twin_pct": 100.0
+      },
+      "sup_orig_cache": {
+        "stream_a_joint": 48.33,
+        "stream_b_joint": 5.83,
+        "cf_e1_flip": 46.67,
+        "cf_e2_flip": 40.83,
+        "cf_both_flip": 20.83,
+        "cf_strict_all4": 0.83,
+        "corpus_ndcg10": 92.4,
+        "twin_corpus_240_ndcg10": 88.63,
+        "outranks_stale_twin_pct": 100.0
+      },
+      "rec_cache_0.85": {
+        "stream_a_joint": 45.0,
+        "stream_b_joint": 5.0,
+        "cf_e1_flip": 47.5,
+        "cf_e2_flip": 35.0,
+        "cf_both_flip": 15.0,
+        "cf_strict_all4": 2.5,
+        "corpus_ndcg10": 92.4,
+        "twin_corpus_240_ndcg10": 90.03,
+        "outranks_stale_twin_pct": 100.0
+      },
+      "sim_cache_soft": {
+        "stream_a_joint": 26.67,
+        "stream_b_joint": 7.5,
+        "cf_e1_flip": 22.5,
+        "cf_e2_flip": 13.33,
+        "cf_both_flip": 1.67,
+        "cf_strict_all4": 0.0,
+        "corpus_ndcg10": 90.89,
+        "twin_corpus_240_ndcg10": 88.7,
+        "outranks_stale_twin_pct": 100.0
+      },
+      "run_mean": {
+        "stream_a_joint": 31.67,
+        "stream_b_joint": 15.83,
+        "cf_e1_flip": 19.17,
+        "cf_e2_flip": 16.67,
+        "cf_both_flip": 1.67,
+        "cf_strict_all4": 0.0,
+        "corpus_ndcg10": 91.98,
+        "twin_corpus_240_ndcg10": 89.12,
+        "outranks_stale_twin_pct": 100.0
+      },
+      "reset": {
+        "stream_a_joint": 16.67,
+        "stream_b_joint": 15.83,
+        "cf_e1_flip": 0.0,
+        "cf_e2_flip": 0.0,
+        "cf_both_flip": 0.0,
+        "cf_strict_all4": 0.0,
+        "corpus_ndcg10": 89.08,
+        "twin_corpus_240_ndcg10": 85.75,
+        "outranks_stale_twin_pct": 0.0
+      }
+    },
+    "paired_stream_a_joint_vs": {
+      "sup_matched_indep": {
+        "mean_a": 65.83,
+        "mean_b": 51.67,
+        "mean_diff": 14.17,
+        "ci95": [
+          5.0,
+          24.17
+        ],
+        "p_perm_2sided": 0.0077,
+        "p_mcnemar_exact": 0.00763208,
+        "discordant": {
+          "both": 52,
+          "a_only": 27,
+          "b_only": 10,
+          "neither": 31
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 65.83,
+        "mean_b": 48.33,
+        "mean_diff": 17.5,
+        "ci95": [
+          6.67,
+          27.52
+        ],
+        "p_perm_2sided": 0.0024,
+        "p_mcnemar_exact": 0.0024589,
+        "discordant": {
+          "both": 46,
+          "a_only": 33,
+          "b_only": 12,
+          "neither": 29
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 65.83,
+        "mean_b": 45.0,
+        "mean_diff": 20.83,
+        "ci95": [
+          10.0,
+          31.67
+        ],
+        "p_perm_2sided": 0.0006,
+        "p_mcnemar_exact": 0.00046976,
+        "discordant": {
+          "both": 42,
+          "a_only": 37,
+          "b_only": 12,
+          "neither": 29
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 65.83,
+        "mean_b": 26.67,
+        "mean_diff": 39.17,
+        "ci95": [
+          29.17,
+          49.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 26,
+          "a_only": 53,
+          "b_only": 6,
+          "neither": 35
+        }
+      },
+      "run_mean": {
+        "mean_a": 65.83,
+        "mean_b": 31.67,
+        "mean_diff": 34.17,
+        "ci95": [
+          22.5,
+          45.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 1.7e-07,
+        "discordant": {
+          "both": 27,
+          "a_only": 52,
+          "b_only": 11,
+          "neither": 30
+        }
+      },
+      "reset": {
+        "mean_a": 65.83,
+        "mean_b": 16.67,
+        "mean_diff": 49.17,
+        "ci95": [
+          38.33,
+          59.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 15,
+          "a_only": 64,
+          "b_only": 5,
+          "neither": 36
+        }
+      }
+    },
+    "paired_cf_both_flip_vs": {
+      "sup_matched_indep": {
+        "mean_a": 42.5,
+        "mean_b": 20.83,
+        "mean_diff": 21.67,
+        "ci95": [
+          11.67,
+          31.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 6.877e-05,
+        "discordant": {
+          "both": 17,
+          "a_only": 34,
+          "b_only": 8,
+          "neither": 61
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 42.5,
+        "mean_b": 20.83,
+        "mean_diff": 21.67,
+        "ci95": [
+          10.83,
+          32.5
+        ],
+        "p_perm_2sided": 0.0006,
+        "p_mcnemar_exact": 0.00030586,
+        "discordant": {
+          "both": 13,
+          "a_only": 38,
+          "b_only": 12,
+          "neither": 57
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 42.5,
+        "mean_b": 15.0,
+        "mean_diff": 27.5,
+        "ci95": [
+          16.67,
+          38.33
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 5.55e-06,
+        "discordant": {
+          "both": 8,
+          "a_only": 43,
+          "b_only": 10,
+          "neither": 59
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 42.5,
+        "mean_b": 1.67,
+        "mean_diff": 40.83,
+        "ci95": [
+          31.67,
+          50.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 1,
+          "a_only": 50,
+          "b_only": 1,
+          "neither": 68
+        }
+      },
+      "run_mean": {
+        "mean_a": 42.5,
+        "mean_b": 1.67,
+        "mean_diff": 40.83,
+        "ci95": [
+          31.67,
+          50.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 51,
+          "b_only": 2,
+          "neither": 67
+        }
+      },
+      "reset": {
+        "mean_a": 42.5,
+        "mean_b": 0.0,
+        "mean_diff": 42.5,
+        "ci95": [
+          34.15,
+          50.83
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 51,
+          "b_only": 0,
+          "neither": 69
+        }
+      }
+    },
+    "paired_corpus_ndcg_vs": {
+      "sup_matched_indep": {
+        "mean_a": 91.79,
+        "mean_b": 92.4,
+        "mean_diff": -0.62,
+        "ci95": [
+          -3.49,
+          2.15
+        ],
+        "p_perm_2sided": 0.74043
+      },
+      "sup_orig_cache": {
+        "mean_a": 91.79,
+        "mean_b": 92.4,
+        "mean_diff": -0.62,
+        "ci95": [
+          -3.8,
+          2.48
+        ],
+        "p_perm_2sided": 0.75212
+      },
+      "rec_cache_0.85": {
+        "mean_a": 91.79,
+        "mean_b": 92.4,
+        "mean_diff": -0.62,
+        "ci95": [
+          -3.29,
+          2.06
+        ],
+        "p_perm_2sided": 0.74833
+      },
+      "sim_cache_soft": {
+        "mean_a": 91.79,
+        "mean_b": 90.89,
+        "mean_diff": 0.89,
+        "ci95": [
+          -2.15,
+          4.01
+        ],
+        "p_perm_2sided": 0.61024
+      },
+      "run_mean": {
+        "mean_a": 91.79,
+        "mean_b": 91.98,
+        "mean_diff": -0.2,
+        "ci95": [
+          -3.16,
+          2.79
+        ],
+        "p_perm_2sided": 0.9526
+      },
+      "reset": {
+        "mean_a": 91.79,
+        "mean_b": 89.08,
+        "mean_diff": 2.71,
+        "ci95": [
+          -0.44,
+          5.97
+        ],
+        "p_perm_2sided": 0.09729
+      }
+    },
+    "worked_example_0": {
+      "entity_1": "Barbara Hammer",
+      "entity_2": "Emily Zurrer",
+      "chunk_0": "Barbara Hammer: Hammer was born in Los Angeles and grew up in Inglewood , the daughter of Marian ( Kusz ) and John Wilber Hammer . Emily Zurrer: She previously played for Seattle Reign FC in the National Womens Soccer League , Dalsj\u00f6fors GoIF in the Damallsvenskan , and the Vancouver Whitecaps in the W-League .",
+      "update_stream_a": "Later update on Barbara Hammer: In the early 1970s she studied film at San Francisco State University .",
+      "update_stream_b": "Later update on Emily Zurrer: Emily Zurrer Emily Jane Zurrer ( born July 12 , 1987 ) is a Canadian soccer player who is currently playing for the Swedish club Jitex BK in the Damallsvenskan and the Canada womens national soccer team .",
+      "neutral_close": "Latest archived profile summary covering Barbara Hammer and Emily Zurrer.",
+      "query_1": "What is the most recent school or university attended by Barbara Hammer?",
+      "query_2": "What is the current sports team of Emily Zurrer?",
+      "cands_e1": [
+        "Barbara Hammer (most recent school or university attended by): San Francisco State University.",
+        "Barbara Hammer (most recent school or university attended by): Los Angeles.",
+        "Emily Zurrer (current sports team of): Vancouver Whitecaps."
+      ],
+      "cands_e2": [
+        "Emily Zurrer (current sports team of): Vancouver Whitecaps.",
+        "Emily Zurrer (current sports team of): Jitex BK.",
+        "Jan Anthonie Coxie (current affiliation or role of): Amsterdam."
+      ]
+    }
+  },
+  "timeqa_counterfactual_2k": {
+    "metrics": {
+      "hare_v2": {
+        "stream_a_joint": 65.0,
+        "stream_b_joint": 57.5,
+        "cf_e1_flip": 65.83,
+        "cf_e2_flip": 65.83,
+        "cf_both_flip": 45.83,
+        "cf_strict_all4": 38.33,
+        "corpus_ndcg10": 94.35,
+        "twin_corpus_240_ndcg10": 93.88,
+        "outranks_stale_twin_pct": 99.17
+      },
+      "sup_matched_indep": {
+        "stream_a_joint": 50.83,
+        "stream_b_joint": 0.83,
+        "cf_e1_flip": 40.83,
+        "cf_e2_flip": 51.67,
+        "cf_both_flip": 20.83,
+        "cf_strict_all4": 0.0,
+        "corpus_ndcg10": 94.35,
+        "twin_corpus_240_ndcg10": 88.89,
+        "outranks_stale_twin_pct": 100.0
+      },
+      "sup_orig_cache": {
+        "stream_a_joint": 14.17,
+        "stream_b_joint": 11.67,
+        "cf_e1_flip": 10.83,
+        "cf_e2_flip": 9.17,
+        "cf_both_flip": 0.0,
+        "cf_strict_all4": 0.0,
+        "corpus_ndcg10": 90.93,
+        "twin_corpus_240_ndcg10": 86.57,
+        "outranks_stale_twin_pct": 98.33
+      },
+      "rec_cache_0.85": {
+        "stream_a_joint": 31.67,
+        "stream_b_joint": 12.5,
+        "cf_e1_flip": 19.17,
+        "cf_e2_flip": 21.67,
+        "cf_both_flip": 4.17,
+        "cf_strict_all4": 1.67,
+        "corpus_ndcg10": 89.11,
+        "twin_corpus_240_ndcg10": 84.78,
+        "outranks_stale_twin_pct": 100.0
+      },
+      "sim_cache_soft": {
+        "stream_a_joint": 17.5,
+        "stream_b_joint": 15.0,
+        "cf_e1_flip": 19.17,
+        "cf_e2_flip": 16.67,
+        "cf_both_flip": 3.33,
+        "cf_strict_all4": 0.83,
+        "corpus_ndcg10": 92.6,
+        "twin_corpus_240_ndcg10": 89.13,
+        "outranks_stale_twin_pct": 100.0
+      },
+      "run_mean": {
+        "stream_a_joint": 26.67,
+        "stream_b_joint": 17.5,
+        "cf_e1_flip": 8.33,
+        "cf_e2_flip": 16.67,
+        "cf_both_flip": 1.67,
+        "cf_strict_all4": 0.83,
+        "corpus_ndcg10": 91.54,
+        "twin_corpus_240_ndcg10": 88.42,
+        "outranks_stale_twin_pct": 100.0
+      },
+      "reset": {
+        "stream_a_joint": 15.83,
+        "stream_b_joint": 15.83,
+        "cf_e1_flip": 0.0,
+        "cf_e2_flip": 0.0,
+        "cf_both_flip": 0.0,
+        "cf_strict_all4": 0.0,
+        "corpus_ndcg10": 89.86,
+        "twin_corpus_240_ndcg10": 86.87,
+        "outranks_stale_twin_pct": 0.0
+      }
+    },
+    "paired_stream_a_joint_vs": {
+      "sup_matched_indep": {
+        "mean_a": 65.0,
+        "mean_b": 50.83,
+        "mean_diff": 14.17,
+        "ci95": [
+          5.0,
+          23.33
+        ],
+        "p_perm_2sided": 0.0058,
+        "p_mcnemar_exact": 0.00598812,
+        "discordant": {
+          "both": 52,
+          "a_only": 26,
+          "b_only": 9,
+          "neither": 33
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 65.0,
+        "mean_b": 14.17,
+        "mean_diff": 50.83,
+        "ci95": [
+          40.83,
+          60.83
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 12,
+          "a_only": 66,
+          "b_only": 5,
+          "neither": 37
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 65.0,
+        "mean_b": 31.67,
+        "mean_diff": 33.33,
+        "ci95": [
+          20.83,
+          45.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 1.11e-06,
+        "discordant": {
+          "both": 24,
+          "a_only": 54,
+          "b_only": 14,
+          "neither": 28
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 65.0,
+        "mean_b": 17.5,
+        "mean_diff": 47.5,
+        "ci95": [
+          37.5,
+          57.5
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 16,
+          "a_only": 62,
+          "b_only": 5,
+          "neither": 37
+        }
+      },
+      "run_mean": {
+        "mean_a": 65.0,
+        "mean_b": 26.67,
+        "mean_diff": 38.33,
+        "ci95": [
+          26.67,
+          50.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 2e-08,
+        "discordant": {
+          "both": 20,
+          "a_only": 58,
+          "b_only": 12,
+          "neither": 30
+        }
+      },
+      "reset": {
+        "mean_a": 65.0,
+        "mean_b": 15.83,
+        "mean_diff": 49.17,
+        "ci95": [
+          39.17,
+          59.17
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 14,
+          "a_only": 64,
+          "b_only": 5,
+          "neither": 37
+        }
+      }
+    },
+    "paired_cf_both_flip_vs": {
+      "sup_matched_indep": {
+        "mean_a": 45.83,
+        "mean_b": 20.83,
+        "mean_diff": 25.0,
+        "ci95": [
+          15.0,
+          35.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 9.25e-06,
+        "discordant": {
+          "both": 17,
+          "a_only": 38,
+          "b_only": 8,
+          "neither": 57
+        }
+      },
+      "sup_orig_cache": {
+        "mean_a": 45.83,
+        "mean_b": 0.0,
+        "mean_diff": 45.83,
+        "ci95": [
+          36.67,
+          55.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 55,
+          "b_only": 0,
+          "neither": 65
+        }
+      },
+      "rec_cache_0.85": {
+        "mean_a": 45.83,
+        "mean_b": 4.17,
+        "mean_diff": 41.67,
+        "ci95": [
+          31.67,
+          50.83
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 3,
+          "a_only": 52,
+          "b_only": 2,
+          "neither": 63
+        }
+      },
+      "sim_cache_soft": {
+        "mean_a": 45.83,
+        "mean_b": 3.33,
+        "mean_diff": 42.5,
+        "ci95": [
+          32.5,
+          51.67
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 1,
+          "a_only": 54,
+          "b_only": 3,
+          "neither": 62
+        }
+      },
+      "run_mean": {
+        "mean_a": 45.83,
+        "mean_b": 1.67,
+        "mean_diff": 44.17,
+        "ci95": [
+          35.0,
+          53.33
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 1,
+          "a_only": 54,
+          "b_only": 1,
+          "neither": 64
+        }
+      },
+      "reset": {
+        "mean_a": 45.83,
+        "mean_b": 0.0,
+        "mean_diff": 45.83,
+        "ci95": [
+          36.67,
+          55.0
+        ],
+        "p_perm_2sided": 0.0001,
+        "p_mcnemar_exact": 0.0,
+        "discordant": {
+          "both": 0,
+          "a_only": 55,
+          "b_only": 0,
+          "neither": 65
+        }
+      }
+    },
+    "paired_corpus_ndcg_vs": {
+      "sup_matched_indep": {
+        "mean_a": 94.35,
+        "mean_b": 94.35,
+        "mean_diff": 0.0,
+        "ci95": [
+          -2.46,
+          2.46
+        ],
+        "p_perm_2sided": 1.0
+      },
+      "sup_orig_cache": {
+        "mean_a": 94.35,
+        "mean_b": 90.93,
+        "mean_diff": 3.43,
+        "ci95": [
+          0.62,
+          6.67
+        ],
+        "p_perm_2sided": 0.0276
+      },
+      "rec_cache_0.85": {
+        "mean_a": 94.35,
+        "mean_b": 89.11,
+        "mean_diff": 5.25,
+        "ci95": [
+          1.73,
+          8.95
+        ],
+        "p_perm_2sided": 0.0046
+      },
+      "sim_cache_soft": {
+        "mean_a": 94.35,
+        "mean_b": 92.6,
+        "mean_diff": 1.76,
+        "ci95": [
+          -0.4,
+          4.02
+        ],
+        "p_perm_2sided": 0.15168
+      },
+      "run_mean": {
+        "mean_a": 94.35,
+        "mean_b": 91.54,
+        "mean_diff": 2.81,
+        "ci95": [
+          0.19,
+          5.61
+        ],
+        "p_perm_2sided": 0.0484
+      },
+      "reset": {
+        "mean_a": 94.35,
+        "mean_b": 89.86,
+        "mean_diff": 4.5,
+        "ci95": [
+          1.51,
+          7.73
+        ],
+        "p_perm_2sided": 0.0047
+      }
+    },
+    "worked_example_0": {
+      "entity_1": "Auditorium Building (Chicago)",
+      "entity_2": "Ilham Aliyev",
+      "chunk_0": "Ilham Aliyev: From 2001 to 2003 , Aliyev was elected head of Azerbaijani delegation to Parliamentary Assembly of Council of Europe ( PACE ) . Auditorium Building (Chicago): The building was added to the National Register of Historic Places on April 17 , 1970 .",
+      "update_stream_a": "Later update on Auditorium Building (Chicago): It was declared a National Historic Landmark in 1975 , and was designated a Chicago Landmark on September 15 , 1976 .",
+      "update_stream_b": "Later update on Ilham Aliyev: Ilham Aliyev Ilham Heydar oglu Aliyev ( born 24 December 1961 ) is the fourth and current president of Azerbaijan , serving in the post since 31 October 2003 .",
+      "neutral_close": "Latest archived profile summary covering Auditorium Building (Chicago) and Ilham Aliyev.",
+      "query_1": "What is the current affiliation or role of Auditorium Building (Chicago)?",
+      "query_2": "What is the current position or public office held by Ilham Aliyev?",
+      "cands_e1": [
+        "Auditorium Building (Chicago) (current affiliation or role of): Chicago Landmark.",
+        "Auditorium Building (Chicago) (current affiliation or role of): National Register of Historic Places.",
+        "Ilham Aliyev (current position or public office held by): head of Azerbaijani delegation to Parliamentary Assembly of Council of Europe."
+      ],
+      "cands_e2": [
+        "Ilham Aliyev (current position or public office held by): head of Azerbaijani delegation to Parliamentary Assembly of Council of Europe.",
+        "Ilham Aliyev (current position or public office held by): president of Azerbaijan.",
+        "Angela Eagle (current position or public office held by): Backbencher and first period as government minister."
+      ]
+    }
+  },
+  "omni_k16_within_8k": {
+    "K": 16,
+    "frames": 18,
+    "joint_seq_len_tokens": 4680,
+    "within_documented_8192_window": true,
+    "n_families": 60,
+    "paired_hare_vs_joint": {
+      "mean_a": 75.42,
+      "mean_b": 78.75,
+      "mean_diff": -3.33,
+      "ci95": [
+        -11.25,
+        5.0
+      ],
+      "p_perm_2sided": 0.47125
+    },
+    "paired_hare_vs_reset": {
+      "mean_a": 75.42,
+      "mean_b": 49.17,
+      "mean_diff": 26.25,
+      "ci95": [
+        20.83,
+        31.67
+      ],
+      "p_perm_2sided": 0.0001
+    },
+    "paired_hare_vs_mean": {
+      "mean_a": 75.42,
+      "mean_b": 92.92,
+      "mean_diff": -17.5,
+      "ci95": [
+        -23.75,
+        -10.83
+      ],
+      "p_perm_2sided": 0.0001
+    },
+    "sec": 1038.1
+  },
+  "total_sec": 1375.6
+}

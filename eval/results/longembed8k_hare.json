@@ -1,0 +1,51 @@
+{
+  "model": "hare_v2_parallel_hybrid",
+  "max_length": 8190,
+  "longembed": {
+    "token_maxsim_offline": {
+      "per_split": {
+        "Needle": {
+          "test_256": 88.0,
+          "test_512": 82.0,
+          "test_1024": 80.0,
+          "test_2048": 82.0,
+          "test_4096": 80.0,
+          "test_8192": 80.0,
+          "test_16384": 48.0,
+          "test_32768": 28.0
+        },
+        "Passkey": {
+          "test_256": 100.0,
+          "test_512": 98.0,
+          "test_1024": 100.0,
+          "test_2048": 100.0,
+          "test_4096": 100.0,
+          "test_8192": 100.0,
+          "test_16384": 54.0,
+          "test_32768": 26.0
+        },
+        "NarrativeQA": {
+          "test": 50.74
+        },
+        "QMSum": {
+          "test": 59.76
+        },
+        "WikimQA": {
+          "test": 93.94
+        },
+        "SummScreenFD": {
+          "validation": 98.28
+        }
+      },
+      "Needle": 71.0,
+      "Passkey": 84.75,
+      "NarrativeQA": 50.74,
+      "QMSum": 59.76,
+      "WikimQA": 93.94,
+      "SummScreenFD": 98.28,
+      "Natural4_AVG": 75.68,
+      "InfoLoc2_AVG": 77.88,
+      "All6_AVG": 76.41
+    }
+  }
+}
