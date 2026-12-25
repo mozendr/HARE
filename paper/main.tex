@@ -43,16 +43,16 @@
 \maketitle
 
 \begin{abstract}
-Standard embedding methods typically apply their encoder to every arriving chunk, either losing all previous state or re-encoding an increasing prefix length.
+Standard embedding methods typically apply their encoder to every arriving chunk, either encoding it independently of previous chunks or re-encoding the growing prefix.
 Running averages and bounded vector caches can retain key static facts cheaply, but struggle to overwrite old facts for an entity within a single query-independent embedding.
-Hence we propose \textbf{HARE} (Hybrid Attention Recurrence Embeddings), which can be grafted onto any existing frozen bidirectional encoder by adding a \textbf{State-Gated Parallel Recurrence (SGPR)} branch at each layer.
+Hence we propose \textbf{HARE} (Hybrid Attention Recurrence Embeddings), which can be grafted onto existing frozen bidirectional encoders by adding a \textbf{State-Gated Parallel Recurrence (SGPR)} branch at each layer. Saved states let us resume or branch without prefix replay.
 Each SGPR branch runs a generalized Householder gated delta rule on the layer input in parallel with attention and adds its output as a residual.
 Outgoing state writes use current token values, whereas the added residual reads only the incoming state without current-chunk writes ($\mathbf{v}_\tau = \mathbf{0}$).
 We show that this readout recovers the frozen model exactly when the incoming state is zero, changes the layer output by at most a constant factor times the incoming state norm, and keeps the persistent state size independent of stream length.
 We find superior performance over vector state, diagonal decay, and static readout baselines on associative overwrite and role-swap tasks using Wikipedia filler, better selective overwrites than chunk caches, and retention beyond a supervised 1K-token window.
-On evolving Wikipedia biographies (TimeQA-Stream), our unified model (HARE-Unified) outperforms simple heuristics and a trained chunk cache across three seeds for 1K--8K filler length (56.4--61.4\% vs.\ 44.7--54.2\% mean joint accuracy) and continues to carry context over 400 interleaved documents (83.5--84.4 vs.\ 80.4--80.5 with resetting).
-On a separate-chunk 2K control without initial-chunk mixing ($N=120$), zero-shot HARE-Unified reaches 67.1\% and three-seed symmetric-trained HARE-Sym reaches 69.4$\pm$1.9\% mean joint accuracy (49.4$\pm$2.2\% counterfactual flip), compared to 47.2--49.2\% for supervised 1- and 2-layer chunk caches and 36.7\% for a zero-eviction 128d token cache, including on 68 entity-disjoint pairs (67.7\% vs.\ 51.7--53.7\%, seed-42 paired $p = 0.0033$).
-A version of SGPR applied to frozen EmbeddingGemma 2 achieves results close to offline joint attention on paired video streams from Kinetics-Mini at constant per-frame cost, and can pass text states zero-shot into silent video.
+On evolving Wikipedia biographies (TimeQA-Stream), our unified model (HARE-Unified) outperforms simple heuristics and a trained chunk cache across three seeds for 1K--8K filler length (56.4--61.4\% vs.\ 44.7--54.2\% mean joint accuracy) and continues to carry context over 400 interleaved documents (83.5--84.4 vs.\ 80.4--80.5 with resetting). Text HARE uses 1.41\,MiB per serialized state and achieves a $13\times$ cumulative speedup over prefix replay on a Tesla T4 at 16K tokens (256-token chunks).
+On a separate-chunk 2K control without initial-chunk mixing ($N=120$), HARE-Unified reaches 67.1\% zero-shot on this format and three-seed symmetric-trained HARE-Sym reaches 69.4$\pm$1.9\% mean joint accuracy (49.4$\pm$2.2\% counterfactual flip), compared to 47.2--49.2\% for supervised 1- and 2-layer chunk caches and 36.7\% for a zero-eviction 128d token cache, including on 68 entity-disjoint pairs (67.7\% vs.\ 51.7--53.7\%, seed-42 paired $p = 0.0033$).
+On paired Kinetics-Mini streams with 32 intervening frames, HARE-Omni on frozen EmbeddingGemma 2 achieves 75.8\% four-way retrieval accuracy at constant per-frame cost (0.42\,s) vs.\ 76.2\% for offline joint encoding and 47.7\% with reset, and can pass text states zero-shot into silent video.
 Model checkpoints are available at \url{https://huggingface.co/SixOpen/HARE}.
 \end{abstract}
 
@@ -60,16 +60,16 @@ Model checkpoints are available at \url{https://huggingface.co/SixOpen/HARE}.
 
 A wide variety of modalities benefit from dense and multi-vector embeddings, including text, code, images, video, and audio~\cite{reimers2019sentence,karpukhin2020dense,khattab2020colbert,zhang2024mgte}.
 When processing a stream of information, such as multiple issues for a coding assistant, sequences of log messages about system configurations, or video frames of a user's desktop environment, information later in the stream will be relevant to and depend on previous information.
-If we wish to index each chunk individually with an encoder, we forgo all previous information; conversely, if we wish to re-encode all previous information plus the current chunk, we require $N(N+1)/2$ total chunks to be encoded and $O(N^3 b^2)$ total operations over all $N$ chunks, where $b$ is the length of each chunk.
-Taking an average (or exponential average) of all stateless embeddings obtained so far provides good results if there is only one document of interest throughout the whole stream, but degrades when topics interleave, when entity roles swap, or when only one entity's facts should be updated while others stay intact.
+If we index each chunk independently, its tokens receive no context from earlier chunks. Re-encoding the growing prefix requires $N(N+1)/2$ chunk passes and $O(N^3 b^2)$ cumulative attention operations for $N$ chunks of length $b$.
+Taking an average (or exponential average) of all stateless embeddings obtained so far provides good results if there is only one document of interest throughout the whole stream, but can degrade when topics interleave, when entity roles swap, or when only one entity's facts should be updated while others stay intact.
 
 We propose to model this as a stateful map:
 \begin{equation}
     (\mathbf{E}_t, \mathbf{S}_t) = F_\theta(\mathbf{X}_t, \mathbf{S}_{t-1}),
     \label{eq:stream_map}
 \end{equation}
-where $\mathbf{X}_t$ is the current chunk, $\mathbf{E}_t$ is an embedding to be indexed, and $\mathbf{S}_t$ is a fixed-size matrix representing state associated with each stream (plus a boundary token).
-We encode each chunk in a bidirectional fashion, but apply strict causality between chunks.
+where $\mathbf{X}_t$ is the current chunk, $\mathbf{E}_t$ is an embedding to be indexed, and $\mathbf{S}_t$ is the fixed-size state of the stream, comprising recurrent matrices and boundary hidden states.
+We encode each chunk in a bidirectional fashion, but apply strict causality between chunks. For sequential input, HARE processes each fixed-length chunk once, with constant computation per step and bounded peak working memory. At any chunk boundary we can save the state to resume or branch without replaying the prefix.
 
 We propose \textbf{State-Gated Parallel Recurrence (SGPR)} (see Figure~\ref{fig:overview}), which keeps every pretrained attention layer frozen and adds a generalized Householder gated delta rule (GDR)~\cite{yang2025gateddeltanet} branch to each layer in parallel with the original attention layers.
 Within each chunk, all current values $\mathbf{v}_\tau$ contribute to the outgoing state, while the residual added to each layer's output is calculated with $\mathbf{v}_\tau = \mathbf{0}$ from the homogeneous transport of $\mathbf{S}_{\mathrm{in}}$.
@@ -77,9 +77,9 @@ Therefore, if $\mathbf{S}_{\mathrm{in}} = \mathbf{0}$, the layer returns the una
 Furthermore, as shown in Proposition~\ref{prop:lipschitz}, the amount added to each layer's output is bounded linearly in $\|\mathbf{S}_{\mathrm{in}}\|_F$.
 If implemented using a fused scan, both the write and read paths share one chunkwise WY factorization per block.
 
-We apply SGPR to frozen GTE-ModernBERT-base (Text HARE) and frozen EmbeddingGemma 2 (HARE-Omni).
-On a range of tasks, including three-seed associative tracking and TimeQA-Stream~\cite{chen2021timeqa} with Wikipedia biographies, performance varies depending on whether earlier facts remain valid.
-A simple cache of chunk embeddings performs best when earlier facts remain valid, while learned recurrent matrix state performs best when a single query-independent stream vector needs to update one entity while leaving another unchanged (65.0--65.8\% vs.\ 50.8--51.7\% with a trained chunk cache, and 42.5--45.8\% vs.\ 20.8\% under counterfactual update swaps).
+We apply SGPR to a frozen mean-pooled adaptation of GTE-ModernBERT-base (Text HARE) and frozen EmbeddingGemma 2 (HARE-Omni).
+On a range of tasks, including three-seed associative tracking and TimeQA-Stream~\cite{chen2021timeqa} with Wikipedia biographies, we investigate the retention of historical context and the selective updating of existing associations.
+A simple cache of chunk embeddings performs best on our static interleaved document retrieval benchmarks, while learned recurrent matrix state performs best when a single query-independent stream vector needs to update one entity while leaving another unchanged (65.0--65.8\% vs.\ 50.8--51.7\% with a trained chunk cache, and 42.5--45.8\% vs.\ 20.8\% under counterfactual update swaps).
 Using one unified checkpoint, HARE carries document context across intervening distractors on 400 interleaved streams from Wiki Anaphora, SummScreenFD, GovReport, and QASPER, with constant computation per step and peak memory usage.
 HARE-Omni also applies this methodology to paired Kinetics-Mini video streams, and performs zero-shot text-to-video state transfer without cross-modal transfer training.
 
@@ -510,7 +510,7 @@ Lastly, serialized \texttt{.hare} states omit raw tokens for storage efficiency 
 \section{Conclusion}
 
 We have introduced State-Gated Parallel Recurrence (SGPR), a parallel recurrent mechanism that provides any frozen encoder with a fixed amount of recurrent matrix memory while leaving the encoder unchanged when the incoming state is zero.
-For a variety of tasks involving associative state tracking, updating facts, interleaving, and paired video streams, we find that chunk caches and running sums generally work best if previous facts remain constant; once a fact needs to be updated inside a query-independent embedding while others are left unchanged over long spans, in-encoder Householder memory outperforms them.
+Across associative state tracking, evolving biographies, interleaved documents, and paired video streams, HARE retains historical context without re-encoding preceding inputs. Chunk caches and running sums perform particularly well when relevant evidence can be retrieved independently or accumulated across observations, while in-encoder Householder memory outperforms them when individual facts must be updated inside a query-independent embedding while others remain unchanged over long spans.
 
 Since the memory has fixed size and can be serialized directly, it is well suited to many streaming scenarios where it would be desirable, yet infeasible, to re-process all previous data: for example, analyzing successive portions of a video or a growing body of source code, branching many different sets of patches from a base code state, or remembering screen and task state during extended interactions with coding or desktop applications.
 Faster, fused implementations on recent GPUs using block-WY formulations, selective overwriting across different modalities, and efficient compression of the recurrent states to support large numbers of concurrent streams are all promising areas for future work.
